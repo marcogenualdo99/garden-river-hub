@@ -791,7 +791,7 @@
     </div>
 
     <div id="wa-footer"></div>
-    <p class="footnote">Garden River · questo link è personale, non condividerlo.</p>
+    <p class="footnote">Garden River · questo link è personale, non condividerlo.<br><a href="#" onclick="legaleApri(false);return false" style="color:inherit;text-decoration:underline" id="lnk-legale"></a></p>
   </div>
 </div>
 
@@ -869,6 +869,8 @@ async function carica() {
       return mostraErrore('Qualcosa non va', 'Riprova tra poco. Se il problema resta, contatta la struttura.');
     }
     CFG = d;
+    if (CFG.legale && !CFG.legale.accettato) await legaleApri(true);
+    else { const a = $('#lnk-legale'); if (a) a.textContent = _LG().titolo; }
     if (!CFG.navetta_corse) CFG.navetta_corse = (CFG.navetta_oggi || []).map(c => ({ data: oggiData(), ...c }));
     const applica = c => { if (c && c.ok) CONTENUTI = { testi: c.testi || {}, foto: c.foto || {}, animazione: c.animazione || null, avvisi: c.avvisi || [], avvisi_cfg: c.avvisi_cfg || {}, checkin: c.checkin || null, fasce_banner: c.fasce_banner || null }; return !!(c && c.ok); };
     const c = await Promise.race([pc, new Promise(res => setTimeout(() => res('tardi'), 2500))]);
@@ -882,6 +884,54 @@ async function carica() {
   } catch (e) {
     mostraErrore('Connessione assente', 'Controlla la connessione e ricarica la pagina.');
   }
+}
+
+// ── Termini d'uso, privacy e cookie: accettazione all'ingresso ──────────────
+// obbligo=true: finestra bloccante finche' l'ospite accetta la versione corrente.
+// obbligo=false: sola lettura (link in fondo alla pagina).
+const _LGT = {
+  it: { titolo: 'Termini, privacy e cookie', intro: 'Per usare l\'area ospite leggi e accetta i documenti qui sotto.', ck: 'Ho letto e accetto i Termini d\'uso e ho preso visione dell\'Informativa privacy e dei Cookie.', ok: 'Accetto e continuo', chiudi: 'Chiudi', err: 'Non è stato possibile salvare. Riprova.', carico: 'Caricamento…' },
+  en: { titolo: 'Terms, privacy and cookies', intro: 'To use the guest area please read and accept the documents below.', ck: 'I have read and accept the Terms of use and have read the Privacy notice and the Cookie information.', ok: 'Accept and continue', chiudi: 'Close', err: 'Could not save. Please try again.', carico: 'Loading…' },
+  de: { titolo: 'Bedingungen, Datenschutz und Cookies', intro: 'Um den Gästebereich zu nutzen, lies und akzeptiere die folgenden Dokumente.', ck: 'Ich habe die Nutzungsbedingungen gelesen und akzeptiere sie und habe die Datenschutzerklärung und die Cookie-Informationen zur Kenntnis genommen.', ok: 'Akzeptieren und weiter', chiudi: 'Schließen', err: 'Speichern nicht möglich. Bitte erneut versuchen.', carico: 'Wird geladen…' },
+};
+const _LG = () => _LGT[LANG] || _LGT.it;
+function legaleApri(obbligo) {
+  return new Promise(async risolvi => {
+    const L = _LG();
+    const box = document.createElement('div');
+    box.id = 'legale-box';
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(20,30,24,.62);display:flex;align-items:center;justify-content:center;padding:14px';
+    box.innerHTML = `<div style="background:#fff;border-radius:18px;max-width:560px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)">
+      <div style="padding:18px 20px 8px"><div style="font-weight:800;font-size:18px">${esc(L.titolo)}</div>${obbligo ? `<p style="margin:6px 0 0;font-size:13.5px;color:var(--gray-600)">${esc(L.intro)}</p>` : ''}</div>
+      <div id="legale-doc" style="padding:6px 20px 10px;overflow:auto;flex:1;font-size:13px;line-height:1.55;color:var(--gray-700)">${esc(L.carico)}</div>
+      <div style="padding:12px 20px 16px;border-top:1px solid var(--gray-100)">
+        ${obbligo ? `<label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;margin-bottom:12px"><input type="checkbox" id="legale-ck" style="width:22px;height:22px;flex-shrink:0;margin-top:1px;accent-color:var(--green-700)"><span>${esc(L.ck)}</span></label>
+        <p id="legale-err" style="display:none;color:#b3261e;font-size:12.5px;margin:0 0 8px">${esc(L.err)}</p>
+        <button type="button" id="legale-ok" disabled style="width:100%;border:none;border-radius:999px;padding:13px;font-weight:800;font-size:15px;background:var(--green-700);color:#fff;opacity:.45">${esc(L.ok)}</button>`
+        : `<button type="button" id="legale-chiudi" style="width:100%;border:none;border-radius:999px;padding:13px;font-weight:800;font-size:15px;background:var(--green-700);color:#fff">${esc(L.chiudi)}</button>`}
+      </div></div>`;
+    document.body.appendChild(box);
+    const chiudi = () => { box.remove(); risolvi(); };
+    let versione = '';
+    try {
+      const d = await chiama({ azione: 'legale_testi', lingua: LANG }, { ms: 15000, tentativi: 2 });
+      versione = d.versione;
+      $('#legale-doc').innerHTML = (d.documenti || []).map(doc => `<details style="margin:0 0 8px;border:1px solid var(--gray-100);border-radius:12px;padding:10px 12px"><summary style="font-weight:700;cursor:pointer">${esc(doc.titolo)}</summary>${doc.sezioni.map(s => `<p style="margin:10px 0 0"><b>${esc(s.titolo)}.</b> ${esc(s.testo)}</p>`).join('')}</details>`).join('');
+    } catch (e) { $('#legale-doc').textContent = L.err; }
+    if (!obbligo) { $('#legale-chiudi').onclick = chiudi; return; }
+    const ck = $('#legale-ck'), ok = $('#legale-ok');
+    ck.onchange = () => { ok.disabled = !ck.checked; ok.style.opacity = ck.checked ? 1 : .45; };
+    ok.onclick = async () => {
+      ok.disabled = true; $('#legale-err').style.display = 'none';
+      try {
+        const r = await chiama({ azione: 'legale_accetta', versione, privacy: true, termini: true, lingua: LANG }, { ms: 15000 });
+        if (!r.ok) throw new Error(r.errore);
+        CFG.legale.accettato = true;
+        const a = $('#lnk-legale'); if (a) a.textContent = L.titolo;
+        chiudi();
+      } catch (e) { ok.disabled = false; $('#legale-err').style.display = 'block'; }
+    };
+  });
 }
 
 function mostraErrore(titolo, testo) {

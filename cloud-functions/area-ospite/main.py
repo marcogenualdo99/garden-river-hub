@@ -51,6 +51,8 @@ import firebase_admin
 from firebase_admin import auth as fb_auth, firestore
 import functions_framework
 
+import legale
+
 if not firebase_admin._apps:
     firebase_admin.initialize_app()
 
@@ -1079,6 +1081,7 @@ def _azione_carica(db, origin, data):
             'checkin':       _s(p.get('checkin')),
             'checkout':      _s(p.get('checkout')),
         },
+        'legale': _legale_stato(db, pid),
         'conto': r['conto'],
         'bici_attive': r['bici'],
         'spiaggia': r['spiaggia'],
@@ -1098,6 +1101,47 @@ def _azione_carica(db, origin, data):
         'preavviso_minimo_minuti': cfg['preavviso_minimo_minuti'],
         'preavviso_modifica_minuti': cfg['preavviso_modifica_minuti'],
     })
+
+
+# ── Accettazione termini e privacy ───────────────────────────────────────────
+# Prova delle accettazioni: collezione `accettazioni_legali/{id prenotazione}`
+# (negata ai client dalle regole, la scrive solo questa funzione). Ogni
+# accettazione e' una voce di `storico`; `versione` e' l'ultima accettata.
+
+def _legale_stato(db, pid):
+    try:
+        d = db.collection('accettazioni_legali').document(pid).get()
+        acc = (d.to_dict() or {}).get('versione') if d.exists else None
+    except Exception as e:
+        print(f'legale_stato: {e}')
+        acc = None
+    return {'versione': legale.VERSIONE, 'accettato': acc == legale.VERSIONE}
+
+
+def _azione_legale_testi(db, origin, data):
+    pren_ref, p = _risolvi_token(db, data.get('token'))
+    if not p:
+        return _json(origin, {'ok': False, 'errore': 'link_non_valido'}, 404)
+    return _json(origin, {'ok': True, 'versione': legale.VERSIONE,
+                          'documenti': legale.testi(_s(data.get('lingua'), 5))})
+
+
+def _azione_legale_accetta(db, origin, data):
+    pren_ref, p = _risolvi_token(db, data.get('token'))
+    if not p:
+        return _json(origin, {'ok': False, 'errore': 'link_non_valido'}, 404)
+    # Si accetta solo la versione corrente: se nel frattempo e' cambiata il client ricarica.
+    if data.get('versione') != legale.VERSIONE or data.get('privacy') is not True or data.get('termini') is not True:
+        return _json(origin, {'ok': False, 'errore': 'consensi_mancanti'}, 400)
+    voce = {'versione': legale.VERSIONE, 'ts_ms': _now_ms(), 'iso': _now_iso(),
+            'lingua': _s(data.get('lingua'), 5), 'privacy': True, 'termini': True}
+    db.collection('accettazioni_legali').document(pren_ref.id).set({
+        'versione': legale.VERSIONE,
+        'ultima': voce,
+        'storico': firestore.ArrayUnion([voce]),
+        'nome': _s(p.get('nome')),
+    }, merge=True)
+    return _json(origin, {'ok': True, 'versione': legale.VERSIONE})
 
 
 def _azione_contenuti(db, origin, data):
@@ -2831,6 +2875,8 @@ def _azione_anim_ext_salva(db, origin, data):
 AZIONI = {
     'carica':                  _azione_carica,
     'contenuti':               _azione_contenuti,
+    'legale_testi':            _azione_legale_testi,
+    'legale_accetta':          _azione_legale_accetta,
     'meteo':                   _azione_meteo,
     'navetta_stato':           _azione_navetta_stato,
     'navetta_prenota':         _azione_navetta_prenota,

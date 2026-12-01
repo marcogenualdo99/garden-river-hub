@@ -119,3 +119,17 @@ nessun costo fisso in più), così le collezioni `famiglie_ristorazione`, `ordin
 3. Provare un link vero (`ristorazione/?f=CODICE`): menu visibile, ordine, annullo.
 4. Solo ora **pubblicare le regole** (`firestore-rules/garden-river-conti-febed-CONSOLIDATO.rules`).
    Dopo questo passo le vecchie pagine rimaste aperte nei browser non funzionano più.
+
+---
+
+## Termini, privacy e cookie (dic 2026)
+
+I testi stanno in `legale.py` (versione IT/EN/DE, titolare incluso). **File aggiuntivo:**
+nell'editor in linea crea anche `legale.py` accanto a `main.py`.
+Per cambiare un testo: modifica `legale.py`, alza `VERSIONE`, rideploya: a ogni ospite
+viene richiesta una nuova accettazione.
+
+- Azioni: `legale_testi` (testi nella lingua), `legale_accetta` (salva la prova).
+- `carica` restituisce `legale: {versione, accettato}`; il client mostra la finestra bloccante.
+- Prova: `accettazioni_legali/{id prenotazione}` (versione, `ultima`, `storico`). Nessuna regola
+  da pubblicare: la collezione non ha regole, quindi i client non la leggono né scrivono.
