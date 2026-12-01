@@ -22,7 +22,7 @@
 <!-- Firebase SDK -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, updateDoc, deleteDoc, query, limit, enableNetwork, disableNetwork }
+  import { getFirestore, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, updateDoc, deleteDoc, query, limit, where, documentId, enableNetwork, disableNetwork }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   import { getAuth, signInAnonymously, onAuthStateChanged }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -47,7 +47,7 @@
   const auth    = getAuth(fbApp);
   const storage = getStorage(fbApp);
 
-  window._fb = { db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, updateDoc, deleteDoc, query, limit, enableNetwork, disableNetwork };
+  window._fb = { db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, updateDoc, deleteDoc, query, limit, where, documentId, enableNetwork, disableNetwork };
   // Per i documenti allegati alla prenotazione: richiede Firebase Storage
   // attivo sul progetto (Console Firebase → Storage) e le relative regole di
   // sicurezza — non ancora configurate quando questo modulo è stato scritto.
@@ -2017,6 +2017,7 @@ function cercaPrenotazioni() {
   clearBtn.classList.toggle('hidden', !q);
   _gruppiRicerca = {};
   if (!q) { resultsEl.classList.add('hidden'); resultsEl.innerHTML = ''; return; }
+  caricaStoricoCompleto();
 
   // Tutti i soggiorni raggruppati per anagrafica: serve sia per contare i
   // soggiorni della persona sia per riempire lo Storico ospite. Include anche
@@ -2199,6 +2200,8 @@ function maybeApriPrenotazioneDaLink() {
   if (_deepLinkApriGestito) return;
   const id = new URLSearchParams(location.search).get('apri');
   if (!id) return;
+  // Non nella finestra recente: carica lo storico completo e riprova al prossimo snapshot.
+  if (!prenotazioni.find(x => x.id === id) && !_storicoCompleto) { caricaStoricoCompleto(); return; }
   _deepLinkApriGestito = true;
   const url = new URL(location.href);
   url.searchParams.delete('apri');
@@ -2340,16 +2343,30 @@ async function startRealtimeSync() {
     _unsubAlloggi = onSnapshot(collection(db, 'alloggi'), (snap) => {
       alloggiList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       calcolaOrfaniAlloggi();
-      renderGrid();
+      renderGridSnapshot();
       const sv = document.getElementById('settings-view');
       if (sv && !sv.classList.contains('hidden')) renderListiniSettings();
     }, (err) => { console.error('Errore lettura alloggi:', err); setSyncStatus('error'); });
   } catch(e) { console.error('Errore avvio sync alloggi:', e); setSyncStatus('error'); }
+  avviaListenerPrenotazioni();
+}
+// Finestra dati: di default si scaricano solo le prenotazioni con checkout
+// negli ultimi FINESTRA_GIORNI giorni e future (il planning vive li').
+// Lo storico completo (ricerca ospiti, elenco, link diretti, planning molto
+// indietro nel tempo) si carica una volta sola, al primo bisogno.
+const FINESTRA_GIORNI = 90;
+let _storicoCompleto = false;
+function finestraDa() { return isoToday(-FINESTRA_GIORNI); }
+function avviaListenerPrenotazioni() {
+  const { db, collection, onSnapshot, query, where } = window._fb;
+  if (_unsubPrenotazioni) { try { _unsubPrenotazioni(); } catch(e) {} _unsubPrenotazioni = null; }
   try {
-    _unsubPrenotazioni = onSnapshot(collection(db, 'prenotazioni'), (snap) => {
+    const src = _storicoCompleto ? collection(db, 'prenotazioni')
+      : query(collection(db, 'prenotazioni'), where('checkout', '>=', finestraDa()));
+    _unsubPrenotazioni = onSnapshot(src, (snap) => {
       prenotazioni = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setSyncStatus('live');
-      renderGrid();
+      renderGridSnapshot();
       if (editingId) { renderStatoBox(); sincronizzaContoEsternoAperto(); }
       if (!document.getElementById('elenco-view').classList.contains('hidden')) renderElencoPrenotazioni();
       _dataReady = true;
@@ -2357,28 +2374,45 @@ async function startRealtimeSync() {
       maybeApriPrenotazioneDaLink();
     }, (err) => { console.error('Errore lettura prenotazioni:', err); setSyncStatus('error'); });
   } catch(e) { console.error('Errore avvio sync prenotazioni:', e); setSyncStatus('error'); }
-  // Archivio delle prenotazioni cancellate: collezione piccola (le
-  // cancellazioni sono rare), serve solo allo Storico ospite. Un errore qui
-  // non deve intaccare lo stato di sync generale.
+}
+function caricaStoricoCompleto() {
+  if (_storicoCompleto) return;
+  _storicoCompleto = true;
+  if (!window._fb) return;
+  avviaListenerPrenotazioni();
+  // Archivio delle prenotazioni cancellate: serve solo allo Storico ospite.
+  const { db, collection, onSnapshot } = window._fb;
+  if (_unsubPrenotazioniEliminate) return;
   try {
     _unsubPrenotazioniEliminate = onSnapshot(collection(db, 'prenotazioni_eliminate'), (snap) => {
       prenotazioniEliminate = snap.docs.map(d => ({ id: d.id, ...d.data(), _eliminata: true }));
+      const r = document.getElementById('search-prenotazioni-input');
+      if (r && r.value.trim()) cercaPrenotazioni();
     }, (err) => console.error('Errore lettura prenotazioni_eliminate:', err));
   } catch(e) { console.error('Errore avvio sync prenotazioni_eliminate:', e); }
 }
+// Ridisegni da snapshot: raggruppati (i listener scattano quasi insieme
+// all'avvio e a ogni salvataggio), cosi' la griglia non si ricostruisce N volte.
+let _gridSnapTimer = 0;
+function renderGridSnapshot() {
+  if (_gridSnapTimer) return;
+  _gridSnapTimer = setTimeout(() => { _gridSnapTimer = 0; renderGrid(); }, 120);
+}
 async function forceRefresh(manual) {
   await waitForFirebase();
-  const { db, collection, getDocs } = window._fb;
+  const { db, collection, getDocs, query, where } = window._fb;
   try {
-    const [snapA, snapP] = await Promise.all([getDocs(collection(db,'alloggi')), getDocs(collection(db,'prenotazioni'))]);
+    const srcP = _storicoCompleto ? collection(db,'prenotazioni')
+      : query(collection(db,'prenotazioni'), where('checkout', '>=', finestraDa()));
+    const [snapA, snapP] = await Promise.all([getDocs(collection(db,'alloggi')), getDocs(srcP)]);
     alloggiList  = snapA.docs.map(d => ({ id: d.id, ...d.data() }));
     prenotazioni = snapP.docs.map(d => ({ id: d.id, ...d.data() }));
     setSyncStatus('live');
     renderGrid();
     if (manual) showToast('Aggiornato');
   } catch(e) { console.error('Errore refresh:', e); setSyncStatus('error'); }
-  // Archivio prenotazioni cancellate: a parte, un suo errore non deve
-  // compromettere il refresh del planning.
+  // Archivio prenotazioni cancellate: solo se lo storico completo e' attivo.
+  if (!_storicoCompleto) return;
   try {
     const snapPE = await getDocs(collection(db, 'prenotazioni_eliminate'));
     prenotazioniEliminate = snapPE.docs.map(d => ({ id: d.id, ...d.data(), _eliminata: true }));
@@ -2860,6 +2894,8 @@ function notificaCambioStatoAlloggio(alloggioId, alloggioNome, nuovoStato) {
 function renderGrid() {
   const grid = document.getElementById('cal-grid');
   if (!grid) return;
+  // Planning portato indietro oltre la finestra dati: serve lo storico completo.
+  if (!_storicoCompleto && viewStart < finestraDa()) caricaStoricoCompleto();
   if (_renderGridBloccato) return; // trascinamento di una prenotazione in corso, non ridisegnare sotto il cursore
   aggiornaBannerNonAssegnate();
   VIEW_DAYS = calcolaViewDays();
@@ -7583,8 +7619,9 @@ async function impostaVoceContoPensione(prenotazioneId, presente) {
 let _unsubOspitiPensione = null;
 function startOspitiPensioneSync() {
   waitForFirebase().then(() => {
-    const { db, collection, onSnapshot } = window._fb;
-    _unsubOspitiPensione = onSnapshot(collection(db, 'ospiti'), (snap) => {
+    const { db, collection, onSnapshot, query, where, documentId } = window._fb;
+    // Solo i documenti 'osp_cal_*' (conti pensione creati dal Calendario), non tutto lo storico ospiti.
+    _unsubOspitiPensione = onSnapshot(query(collection(db, 'ospiti'), where(documentId(), '>=', 'osp_cal_'), where(documentId(), '<', 'osp_cal_\uf8ff')), (snap) => {
       snap.docChanges().forEach(change => {
         if (change.type === 'removed') return;
         const id = change.doc.id;
@@ -7608,7 +7645,7 @@ function startManutenzioneAlertSync() {
     const { db, collection, onSnapshot } = window._fb;
     _unsubManutenzioneAlert = onSnapshot(collection(db, 'maintenance_tickets'), (snap) => {
       maintenanceTickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      renderGrid();
+      renderGridSnapshot();
       aggiornaTabAlertPrenotazioneCorrente();
     }, (err) => console.error('Errore sync allerta manutenzione:', err));
   });
@@ -7635,7 +7672,7 @@ function startFamiglieRistorazioneAlertSync() {
     _unsubFamiglieRistorazioneAlert = onSnapshot(collection(db, 'famiglie_ristorazione'), (snap) => {
       famiglieRistorazioneCache = {};
       snap.docs.forEach(d => { famiglieRistorazioneCache[d.id] = d.data(); });
-      renderGrid();
+      renderGridSnapshot();
       aggiornaTabAlertPrenotazioneCorrente();
     }, (err) => console.error('Errore sync allerta ristorazione:', err));
   });
@@ -7981,6 +8018,7 @@ function calcolaOrfaniAlloggi() {
 let elencoFiltri = { testo: '', categoria: '', dataDa: '', dataA: '' };
 let elencoOrdine = { campo: 'checkin', dir: 1 };
 function openElencoPrenotazioni() {
+  caricaStoricoCompleto();
   document.getElementById('main-view').classList.add('hidden');
   document.getElementById('elenco-view').classList.remove('hidden');
   const sel = document.getElementById('elenco-categoria');

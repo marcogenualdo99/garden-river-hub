@@ -2527,7 +2527,8 @@ async function avviaNotificheApp() {
   try {
     await waitForFirebase();
     const fb = window._fb;
-    fb.onSnapshot(fb.collection(fb.db, 'notifiche'), snap => {
+    // Solo le ultime 24 ore (quanto mostra la pagina; la Cloud Function pulisce le piu' vecchie).
+    fb.onSnapshot(fb.query(fb.collection(fb.db, 'notifiche'), fb.where('ts', '>=', new Date(Date.now() - 24 * 3600 * 1000))), snap => {
       const primo = _notifVisti === null;
       if (primo) _notifVisti = new Set();
       snap.docChanges().forEach(ch => {
