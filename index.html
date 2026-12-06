@@ -368,7 +368,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
 .set-tab.active { background:var(--green-700,#15803d); border-color:var(--green-700,#15803d); color:#fff; }
 #sec-settings .card[data-tab] { display:none; }
 #sec-settings.tab-operatori .card[data-tab="operatori"], #sec-settings.tab-permessi .card[data-tab="permessi"],
-#sec-settings.tab-stampanti .card[data-tab="stampanti"], #sec-settings.tab-auto .card[data-tab="auto"] { display:block; }
+#sec-settings.tab-stampanti .card[data-tab="stampanti"] { display:block; }
 </style>
 <script src="assets/icons.js?v=1794700100"></script>
 <script src="assets/avvisi-app.js?v=3" defer></script>
@@ -715,7 +715,6 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
       <button class="set-tab" data-tab="operatori" onclick="setSettingsTab('operatori')">Operatori</button>
       <button class="set-tab" data-tab="permessi" onclick="setSettingsTab('permessi')">Permessi</button>
       <button class="set-tab" data-tab="stampanti" onclick="setSettingsTab('stampanti')">Stampanti</button>
-      <button class="set-tab" data-tab="auto" onclick="setSettingsTab('auto')">Stampe automatiche</button>
     </div>
 
     <div class="card" id="operatori-card" data-tab="operatori">
@@ -746,7 +745,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
 
     <div class="card" id="stampanti-card" data-tab="stampanti">
       <h3>Stampanti</h3>
-      <p class="subtitle">Una scheda per stampante: dove si trova, cosa stampa e quali stampe fa da sola. Le Sunmi richiedono il proxy attivo sul dispositivo che stampa.</p>
+      <p class="subtitle">Tutto quello che riguarda la stampa è qui: le stampanti (dove si trovano, cosa stampano, quali stampe fanno da sole), gli orari delle stampe automatiche e l'aspetto degli scontrini. Le Sunmi richiedono il proxy attivo sul dispositivo che stampa.</p>
       <div id="stampanti-list"></div>
       <div id="stampante-form"></div>
       <button class="btn-primary" id="stampante-add-btn" onclick="apriFormStampante()">+ Aggiungi stampante</button>
@@ -754,9 +753,9 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
       <script>if (window.GRNativo && window.GRNativo.impostazioni) document.getElementById('stampante-app-btn').style.display = '';</script>
     </div>
 
-    <div class="card" id="stampa-auto-card" data-tab="auto">
+    <div class="card" id="stampa-auto-card" data-tab="stampanti">
       <h3>Stampe automatiche</h3>
-      <p class="subtitle">Qui decidi <b>quando</b> stampare. <b>Su quale stampante</b> lo decidi nella scheda Stampanti. Comande e ordini shop partono da sole quando una pagina di Ristorazione o Shop è aperta su un dispositivo; le prenotazioni sala partono anche a pagine chiuse; i pulsanti Stampa a mano restano sempre disponibili.</p>
+      <p class="subtitle">Qui decidi <b>quando</b> stampare. <b>Su quale stampante</b> lo decidi nella scheda di ogni stampante qui sopra. Comande e ordini shop partono da sole quando una pagina di Ristorazione o Shop è aperta su un dispositivo; le prenotazioni sala partono anche a pagine chiuse; i pulsanti Stampa a mano restano sempre disponibili.</p>
       <div class="perm-module-title">Comande ristorazione (tutte le comande del giorno)</div>
       <div style="display:flex;align-items:center;gap:10px;margin:6px 0;flex-wrap:wrap">
         <label class="perm-row" style="margin:0"><input type="checkbox" id="sa-pranzo-on"> Pranzo alle</label>
@@ -2460,9 +2459,10 @@ function toggleDrawer(open) {
 
 // ── IMPOSTAZIONI (solo admin) ─────────────────────────────────────────────
 function setSettingsTab(t) {
-  if (!['operatori', 'permessi', 'stampanti', 'auto'].includes(t)) t = 'operatori';
+  if (t === 'auto') t = 'stampanti';   // la vecchia scheda "Stampe automatiche" e' confluita in Stampanti
+  if (!['operatori', 'permessi', 'stampanti'].includes(t)) t = 'operatori';
   const sec = document.getElementById('sec-settings');
-  sec.classList.remove('tab-operatori', 'tab-permessi', 'tab-stampanti', 'tab-auto');
+  sec.classList.remove('tab-operatori', 'tab-permessi', 'tab-stampanti');
   sec.classList.add('tab-' + t);
   document.querySelectorAll('#set-tabs .set-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
   try { localStorage.setItem('gr_set_tab', t); } catch (e) { /* ok */ }
@@ -3086,7 +3086,7 @@ async function savePermessi(nome) {
 // ── STAMPANTI ─────────────────────────────────────────────────────────────
 let stampanteInModifica = null;   // null = nessun form aperto, {} = nuova, {id,...} = esistente
 
-window.addEventListener('stampanti-aggiornate', () => { if (typeof renderStampanti === 'function') renderStampanti(); });
+window.addEventListener('stampanti-aggiornate', () => { if (typeof renderStampanti === 'function') renderStampanti(); if (typeof renderAutoDest === 'function') renderAutoDest(); });
 
 function renderStampanti() {
   const box = document.getElementById('stampanti-list');
@@ -3147,7 +3147,7 @@ function apriFormStampante(id) {
       ${GRStampanti.SERVIZI.map(sv => `
         <label class="perm-row"><input type="checkbox" id="stp-srv-${sv.id}" ${servizi.includes(sv.id) ? 'checked' : ''} onchange="aggiornaAutoForm()"> ${esc(sv.nome)}</label>
         ${GRStampanti.AUTO.filter(a => a.servizio === sv.id).map(a => `<label class="perm-row" id="stp-autorow-${a.id}" style="margin-left:28px;font-size:13px"><input type="checkbox" id="stp-auto-${a.id}" ${(cur.auto || []).includes(a.id) ? 'checked' : ''}> Stampa anche in automatico: ${esc(a.nome.toLowerCase())}</label>`).join('')}`).join('')}
-      <div style="font-size:12px;color:var(--gray-500,#6b7280);margin:6px 0 10px">Orari e attivazione delle stampe automatiche si impostano nella scheda "Stampe automatiche". Se nessuna stampante ne ha una spuntata, va alla stampante del servizio.</div>
+      <div style="font-size:12px;color:var(--gray-500,#6b7280);margin:6px 0 10px">Orari e attivazione delle stampe automatiche si impostano più in basso, nella sezione "Stampe automatiche". Se nessuna stampante ne ha una spuntata, va alla stampante del servizio.</div>
       <label class="perm-row"><input type="checkbox" id="stp-attiva" ${cur.attiva === false ? '' : 'checked'}> Stampante attiva</label>
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="btn-primary" onclick="salvaFormStampante()">Salva</button>
@@ -3159,16 +3159,48 @@ function apriFormStampante(id) {
   document.getElementById('stp-nome').focus();
 }
 
-// Nella scheda "Stampe automatiche": su quali stampanti va ogni stampa
+// Sezione "Stampe automatiche": su quali stampanti va ogni stampa (spunte che salvano subito)
 function renderAutoDest() {
   if (!window.GRStampanti) return;
+  const elenco = GRStampanti.lista().filter(p => p.attiva !== false).sort((x, y) => String(x.nome || '').localeCompare(String(y.nome || ''), 'it'));
   GRStampanti.AUTO.forEach(a => {
     const el = document.getElementById('sa-dest-' + a.id);
     if (!el) return;
-    const dest = GRStampanti.perAuto(a.id);
-    el.style.cssText = 'font-size:13px;margin:0 0 6px 2px;color:' + (dest.length ? 'var(--gray-600,#4b5563)' : 'var(--red,#dc2626)');
-    el.textContent = dest.length ? 'Stampa su: ' + dest.map(p => p.nome || p.ip).join(', ') : 'Nessuna stampante: spuntala nella scheda Stampanti';
+    const eleg = elenco.filter(p => (p.servizi || []).includes(a.servizio));
+    const attive = new Set(GRStampanti.perAuto(a.id).map(p => p.id));
+    el.style.cssText = 'margin:0 0 8px 2px';
+    if (!eleg.length) {
+      el.innerHTML = '<div style="font-size:13px;color:var(--red,#dc2626)">Nessuna stampante attiva abilitata a questo servizio: spunta il servizio nella scheda della stampante, qui sopra.</div>';
+      return;
+    }
+    el.innerHTML = '<div style="font-size:12px;color:var(--gray-500,#6b7280);margin-bottom:2px">Stampa su (si salva appena spunti):</div>' + eleg.map(p =>
+      `<label class="perm-row" style="margin:0"><input type="checkbox" ${attive.has(p.id) ? 'checked' : ''} onchange="cambiaAutoDest(${jsq(a.id)}, ${jsq(p.id)}, this)"> ${esc(p.nome || p.ip)}</label>`).join('');
   });
+}
+
+async function cambiaAutoDest(autoId, stampanteId, cb) {
+  const out = document.getElementById('sa-esito');
+  const def = GRStampanti.AUTO.find(x => x.id === autoId);
+  const eff = new Set(GRStampanti.perAuto(autoId).map(p => p.id));
+  if (cb.checked) eff.add(stampanteId); else eff.delete(stampanteId);
+  cb.disabled = true;
+  try {
+    await waitForFirebase();
+    for (const p of GRStampanti.lista()) {
+      const abilitata = (p.servizi || []).includes(def.servizio);
+      const aveva = (p.auto || []).includes(autoId);
+      const deve = abilitata && eff.has(p.id);
+      if (aveva === deve) continue;
+      const auto = (p.auto || []).filter(x => x !== autoId);
+      if (deve) auto.push(autoId);
+      await GRStampanti.salva({ ...p, auto });
+    }
+    if (out) { out.style.color = 'var(--green-700,#15803d)'; out.textContent = 'Destinazione aggiornata.'; }
+  } catch (e) {
+    console.error(e); cb.checked = !cb.checked;
+    if (out) { out.style.color = 'var(--red,#dc2626)'; out.textContent = 'Errore di salvataggio: ' + (e.code || e.message); }
+  }
+  cb.disabled = false;
 }
 
 // Le stampe automatiche si possono scegliere solo per i servizi spuntati
