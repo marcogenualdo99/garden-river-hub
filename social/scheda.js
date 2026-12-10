@@ -1,6 +1,6 @@
 // La scheda di un contenuto, in tre passi: Scrivi, Gira, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=15';
+import * as L from './logica.js?v=16';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

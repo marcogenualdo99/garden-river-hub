@@ -275,3 +275,19 @@ export function ideePubblicate(contenuti) {
   });
   return out.sort((a, b) => (b.video.data || '').localeCompare(a.video.data || ''));
 }
+
+// Reel usciti da poco con i numeri delle prime 24 ore (o quelli di adesso, se
+// sono ancora nel primo giorno). La mediana serve almeno tre reel misurati.
+export function partenze(contenuti, adesso = Date.now()) {
+  const reel = contenuti.filter(c => c.stato === 'pubblicato' && c.tipo !== 'storia' && c.formato === 'Reel' && c.data);
+  const misurati = reel.map(c => c.prime24?.views).filter(Number.isFinite).sort((a, b) => a - b);
+  const meta = misurati.length >> 1;
+  const mediana = misurati.length < 3 ? 0
+    : misurati.length % 2 ? misurati[meta] : (misurati[meta - 1] + misurati[meta]) / 2;
+  const lista = reel.map(c => {
+    if (Number.isFinite(c.prime24?.views)) return { c, views: c.prime24.views, inCorso: false };
+    const ore = (adesso - new Date(`${c.data}T${c.ora || '12:00'}`)) / 3600000;
+    return ore >= 0 && ore < 24 && Number.isFinite(c.metriche?.views) ? { c, views: c.metriche.views, inCorso: true } : null;
+  }).filter(Boolean).sort((a, b) => b.c.data.localeCompare(a.c.data)).slice(0, 8);
+  return { lista, mediana };
+}

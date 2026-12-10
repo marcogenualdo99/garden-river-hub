@@ -293,6 +293,66 @@ def file_del_lunedi(cartella):
     return out
 
 
+# ── Andamento nel tempo ────────────────────────────────────────────────────
+GIORNI_STORICO = 400   # poco piu' di un anno: il documento resta piccolo
+ORA_MS = 3600 * 1000
+
+
+def eta_ore(istante, adesso):
+    d = datetime.strptime(istante, '%Y-%m-%dT%H:%M:%S%z')
+    return (adesso - d.timestamp() * 1000) / ORA_MS
+
+
+def visualizzazioni_nuove(prima, dopo, posts, adesso):
+    """Quante visualizzazioni sono arrivate dal giro precedente.
+    prima: {id: views} gia' note; dopo: contenuti aggiornati. Un post che non
+    c'era conta solo se appena uscito: gli altri porterebbero tutto il passato."""
+    recenti = {p.get('shortcode') or shortcode_di(p.get('permalink')) for p in posts
+               if p.get('timestamp') and eta_ore(p['timestamp'], adesso) < 48}
+    totale = 0
+    for cid, c in dopo.items():
+        ora = (c.get('metriche') or {}).get('views')
+        if not isinstance(ora, (int, float)):
+            continue
+        if cid in prima:
+            totale += max(0, ora - prima[cid])
+        elif shortcode_di(c.get('permalink')) in recenti:
+            totale += ora
+    return int(totale)
+
+
+def aggiorna_storico(vecchio, oggi, ig, fb, nuove):
+    """vecchio: documento _storico (o None). Il primo giro non conta le
+    visualizzazioni nuove: i numeri di partenza possono essere di giorni prima."""
+    giorni = dict((vecchio or {}).get('giorni') or {})
+    voce = dict(giorni.get(oggi) or {})
+    if isinstance(ig, int):
+        voce['ig'] = ig
+    if isinstance(fb, int):
+        voce['fb'] = fb
+    if vecchio:
+        voce['views'] = voce.get('views', 0) + nuove
+    giorni[oggi] = voce
+    return {'giorni': {g: giorni[g] for g in sorted(giorni)[-GIORNI_STORICO:]}}
+
+
+def segna_partenze(db, contenuti, posts, adesso):
+    """Fotografa i numeri di un post al primo giro dopo le sue prime 24 ore."""
+    per_codice = {shortcode_di(c.get('permalink')): cid for cid, c in contenuti.items() if shortcode_di(c.get('permalink'))}
+    n = 0
+    for p in posts:
+        cid = per_codice.get(p.get('shortcode') or shortcode_di(p.get('permalink')))
+        if not cid or not p.get('timestamp') or not 24 <= eta_ore(p['timestamp'], adesso) < 30:
+            continue
+        c = contenuti[cid]
+        if c.get('prime24') or not isinstance((c.get('metriche') or {}).get('views'), (int, float)):
+            continue
+        db.collection('social_contenuti').document(cid).update({'prime24': dict(c['metriche'])})
+        c['prime24'] = dict(c['metriche'])
+        n += 1
+    return n
+
+
 # ── Sincronizzazione ───────────────────────────────────────────────────────
 def sincronizza_post(db, posts, numeri_di, scarica, adesso):
     """posts: media di Instagram, dal piu' recente. Restituisce (contenuti, conteggi)."""
@@ -415,7 +475,11 @@ def aggiorna_meta(db, token, adesso):
         nomi = {'views': 'views', 'saved': 'saves', 'shares': 'shares'}
         return {nomi[x['name']]: x['values'][0]['value'] for x in r['data'] if x['name'] in nomi}
 
+    prima = {d.id: ((d.to_dict() or {}).get('metriche') or {}).get('views') for d in db.collection('social_contenuti').stream()}
+    prima = {k: v for k, v in prima.items() if isinstance(v, (int, float))}
+
     contenuti, conti = sincronizza_post(db, posts, numeri_di, immagine, adesso)
+    conti['partenze'] = segna_partenze(db, contenuti, posts, adesso)
 
     profilo = {'aggiornato': adesso, 'instagram': profilo_instagram(token, immagine)}
     try:
@@ -430,6 +494,14 @@ def aggiorna_meta(db, token, adesso):
 
     # merge: link, indirizzo e storie in evidenza (che Meta non fornisce) restano.
     db.collection('social_copertine').document('_profilo').set(profilo, merge=True)
+
+    rif = db.collection('social_copertine').document('_storico')
+    vecchio = rif.get()
+    rif.set(aggiorna_storico(
+        vecchio.to_dict() if vecchio.exists else None,
+        datetime.fromtimestamp(adesso / 1000, ROMA).strftime('%Y-%m-%d'),
+        profilo['instagram'].get('follower'), (profilo.get('facebook') or {}).get('follower'),
+        visualizzazioni_nuove(prima, contenuti, posts, adesso)))
     return conti
 
 

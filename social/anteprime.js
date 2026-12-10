@@ -1,6 +1,6 @@
 // Profili e anteprime disegnati come le app. Solo HTML da dati: nessun accesso a
 // Firestore. Foto profilo, numeri e copertine arrivano da `o.profilo` e `o.copertine`.
-import * as L from './logica.js?v=15';
+import * as L from './logica.js?v=16';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=15';
-import * as S from './scheda.js?v=15';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=15';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=15';
+import * as L from './logica.js?v=16';
+import * as S from './scheda.js?v=16';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=16';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=16';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -15,6 +15,7 @@ let sessione = null;
 let contenuti = [];
 let copertine = new Map();
 let datiProfilo = {};      // foto, numeri e storie in evidenza dei profili veri
+let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
 const ui = {
   vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   scelto: null,        // contenuto da piazzare sul calendario
@@ -393,13 +394,83 @@ function funziona(med) {
   </section>`;
 }
 
+// Andamento: follower e visualizzazioni nuove giorno per giorno (ultimi 30).
+function andamento() {
+  const giorni = Object.entries(storico.giorni || {}).sort(([a], [b]) => a.localeCompare(b)).slice(-30);
+  const follower = giorni.filter(([, v]) => Number.isFinite(v.ig)).map(([g, v]) => [g, v.ig]);
+  const visite = giorni.filter(([, v]) => Number.isFinite(v.views)).map(([g, v]) => [g, v.views]);
+  if (follower.length < 2) {
+    return `<section class="sc-card sc-andamento"><h3>Andamento</h3>
+      <p class="sc-nota">Lo storico parte con il collegamento a Meta: servono almeno due giorni di dati.</p></section>`;
+  }
+  const cambio = follower.at(-1)[1] - follower[0][1];
+  const settimana = visite.slice(-7).reduce((s, [, v]) => s + v, 0);
+  return `<section class="sc-card sc-andamento">
+    <h3>Andamento</h3>
+    <div class="sc-grafici">
+      <figure><figcaption><small>Follower Instagram</small><b>${L.num(follower.at(-1)[1])}</b>
+        <span>${cambio > 0 ? '+' : ''}${L.num(cambio)} da ${esc(L.dataBreve(follower[0][0]))}</span></figcaption>
+        ${linea(follower)}</figure>
+      ${visite.length ? `<figure><figcaption><small>Visualizzazioni nuove, ultimi ${Math.min(7, visite.length)} giorni</small><b>${L.num(settimana)}</b>
+        <span>sommate sui tuoi ultimi post</span></figcaption>
+        ${barre(visite)}</figure>` : ''}
+    </div>
+    <details><summary>Vedi i numeri</summary><table><tr><th>Giorno</th><th>Follower</th><th>Visualizzazioni nuove</th></tr>
+      ${giorni.slice().reverse().map(([g, v]) => `<tr><td>${esc(L.dataBreve(g))}</td><td>${L.num(v.ig)}</td><td>${L.num(v.views)}</td></tr>`).join('')}</table></details>
+  </section>`;
+}
+
+const estremi = punti => `<div class="sc-asse"><span>${esc(L.dataBreve(punti[0][0]))}</span><span>${esc(L.dataBreve(punti.at(-1)[0]))}</span></div>`;
+const suggerimento = (g, v, nome) => `<title>${esc(L.dataBreve(g))}: ${L.num(v)} ${nome}</title>`;
+
+function linea(punti) {
+  const valori = punti.map(p => p[1]);
+  const min = Math.min(...valori), campo = Math.max(...valori) - min;
+  const x = i => 4 + i * 292 / (punti.length - 1);
+  const y = v => campo ? 74 - (v - min) / campo * 68 : 40;
+  const passo = 292 / (punti.length - 1);
+  return `<svg viewBox="0 0 300 80" role="img" aria-label="Follower da ${L.num(valori[0])} a ${L.num(valori.at(-1))}">
+    <polyline points="${punti.map(([, v], i) => `${x(i)},${y(v)}`).join(' ')}" />
+    <circle cx="${x(punti.length - 1)}" cy="${y(valori.at(-1))}" r="4" />
+    ${punti.map(([g, v], i) => `<rect x="${x(i) - passo / 2}" y="0" width="${passo}" height="80">${suggerimento(g, v, 'follower')}</rect>`).join('')}
+  </svg>${estremi(punti)}`;
+}
+
+function barre(punti) {
+  const max = Math.max(1, ...punti.map(p => p[1]));
+  const passo = 300 / punti.length, largo = Math.min(24, passo - 2);
+  return `<svg viewBox="0 0 300 80" role="img" aria-label="Visualizzazioni nuove per giorno">
+    <line x1="0" y1="79.5" x2="300" y2="79.5" />
+    ${punti.map(([g, v], i) => {
+      const alto = v / max * 76, r = Math.min(4, alto, largo / 2), sx = i * passo + (passo - largo) / 2;
+      return `<path d="M${sx},79v${-(alto - r)}q0,${-r} ${r},${-r}h${largo - 2 * r}q${r},0 ${r},${r}v${alto - r}z" />
+        <rect x="${i * passo}" y="0" width="${passo}" height="80">${suggerimento(g, v, 'visualizzazioni')}</rect>`;
+    }).join('')}
+  </svg>${estremi(punti)}`;
+}
+
+// Come partono i reel: visualizzazioni nelle prime 24 ore rispetto al solito.
+function partenze() {
+  const { lista, mediana } = L.partenze(contenuti);
+  if (!lista.length) return '';
+  return `<section class="sc-card sc-andamento">
+    <h3>Come partono i tuoi reel</h3>
+    ${lista.map(({ c, views, inCorso }) => `<div class="sc-partenza">
+      <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(c))}</strong><small>${esc(L.dataBreve(c.data))}</small></span></button>
+      <div class="sc-numero"><small>${inCorso ? 'Finora' : 'Prime 24 ore'}</small><b>${L.num(views)}</b>
+        <em class="${views >= mediana ? 'su' : 'giu'}">${!inCorso && mediana ? L.num(views / mediana, 1) + '×' : ''}</em></div>
+    </div>`).join('')}
+    <p class="sc-nota">${mediana ? `× = quante volte il tuo solito nelle prime 24 ore (${L.num(mediana)}).` : 'Il confronto con il tuo solito compare dopo tre reel misurati.'}</p>
+  </section>`;
+}
+
 function vistaRisultati() {
   const med = L.mediane(contenuti);
-  if (!med.quanti) return vuoto('Ancora nessun numero. Apri un contenuto pubblicato e scrivi visualizzazioni, salvataggi e condivisioni.');
+  if (!med.quanti) return andamento() + vuoto('Ancora nessun numero. Apri un contenuto pubblicato e scrivi visualizzazioni, salvataggi e condivisioni.');
   const lista = contenuti.filter(c => c.stato === 'pubblicato' && L.indici(c))
     .sort((a, b) => (L.indici(b)[ui.ordina] || 0) - (L.indici(a)[ui.ordina] || 0))
     .slice(0, 30);
-  return `${funziona(med)}<h3>Tutti i tuoi reel</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
+  return `${funziona(med)}${andamento()}${partenze()}<h3>Tutti i tuoi reel</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
       `<span class="sc-nota">Instagram, ${med.quanti} reel. × = quante volte la mediana.</span>`)}
     <div class="sc-card sc-tabella">
       <div class="sc-risultato sc-risultato-testa">
@@ -865,7 +936,7 @@ async function avvia() {
         if (ui.giro) disegnaGiro();
         caricato();
       },
-      (mappa, p) => { copertine = mappa; datiProfilo = p || {}; disegna(); },
+      (mappa, p, s) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; disegna(); },
       errore);
   } catch (e) { errore(e); }
 }
