@@ -421,23 +421,41 @@ def sincronizza_facebook(db, contenuti, posts_fb):
             if c.get('stato') != 'pubblicato' or c.get('data') != giorno or inizio(c.get('didascalia')) != chiave:
                 continue
             piattaforme = c.get('piattaforme') or ['instagram']
-            numeri = {
-                'likes': post.get('reactions', {}).get('summary', {}).get('total_count', 0),
-                'comments': post.get('comments', {}).get('summary', {}).get('total_count', 0),
-                'shares': post.get('shares', {}).get('count', 0),
-            }
+            # Solo i numeri che Meta ha concesso: uno mancante non diventa zero.
+            numeri = {'shares': post.get('shares', {}).get('count', 0)}
+            for nome, campo in (('likes', 'reactions'), ('comments', 'comments')):
+                if campo in post:
+                    numeri[nome] = post[campo].get('summary', {}).get('total_count', 0)
             campi = {}
             if 'facebook' not in piattaforme:
                 campi['piattaforme'] = piattaforme + ['facebook']
             # Facebook crea a volte due post gemelli: resta quello piu' seguito.
-            if numeri['likes'] >= (c.get('metricheFb') or {}).get('likes', -1) and numeri != c.get('metricheFb'):
-                campi['metricheFb'] = numeri
+            prima = c.get('metricheFb') or {}
+            if numeri.get('likes', 0) >= prima.get('likes', 0) and {**prima, **numeri} != prima:
+                campi['metricheFb'] = {**prima, **numeri}
             if campi:
                 db.collection('social_contenuti').document(cid).update(campi)
                 c.update(campi)
                 n += 1
             break
     return n
+
+
+# Commenti (e a volte reazioni) richiedono permessi in piu' (pages_read_user_content):
+# se Meta li nega si legge il resto, invece di perdere i post di Facebook.
+CAMPI_FB = ('message,created_time,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)',
+            'message,created_time,shares,reactions.summary(true).limit(0)',
+            'message,created_time,shares')
+
+
+def post_facebook(token_pagina):
+    for i, campi in enumerate(CAMPI_FB):
+        try:
+            return graph(f'{FB_PAGE_ID}/published_posts', token_pagina, limit=QUANTI, fields=campi)['data']
+        except RuntimeError as e:
+            if i == len(CAMPI_FB) - 1:
+                raise
+            print(f'Facebook, lettura ridotta: {e}')
 
 
 def profilo_instagram(token, scarica):
@@ -485,8 +503,7 @@ def aggiorna_meta(db, token, adesso):
     try:
         token_pagina = graph(FB_PAGE_ID, token, fields='access_token').get('access_token', token)
         profilo['facebook'] = profilo_facebook(token_pagina, immagine)
-        fb = graph(f'{FB_PAGE_ID}/published_posts', token_pagina, limit=QUANTI,
-                   fields='message,created_time,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)')['data']
+        fb = post_facebook(token_pagina)
         conti['facebook'] = sincronizza_facebook(db, contenuti, fb)
     except Exception as e:  # Instagram si aggiorna anche se Facebook non risponde
         print(f'Facebook non aggiornato: {e}')
