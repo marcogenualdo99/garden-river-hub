@@ -1,6 +1,6 @@
 // La scheda di un contenuto, in tre passi: Scrivi, Gira, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=16';
+import * as L from './logica.js?v=17';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -61,7 +61,45 @@ function gira(b) {
       <button class="sc-link" data-act="copia-copione">Copia lo script</button></div>`;
 }
 
-function pubblica(b, copertina, aperte) {
+const AUTOMATICHE = ['instagram', 'facebook'];
+
+export const rigaManca = b => {
+  const mancano = L.perProgrammare(b);
+  return mancano.length ? `Per programmare manca: ${mancano.join(', ')}.` : '';
+};
+
+// Pubblicazione automatica (solo amministratori, solo video verticali).
+function programma(b) {
+  const prog = b.programmazione;
+  const nomi = l => l.map(p => L.PIATTAFORME[p].nome).join(' e ');
+  const quando = ms => new Date(ms).toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const esiti = Object.entries(prog?.esiti || {});
+  const aperta = esiti.some(([, e]) => ['in_attesa', 'preparazione'].includes(e.stato));
+  const errori = esiti.filter(([, e]) => e.stato === 'errore')
+    .map(([p, e]) => `<p class="sc-errore">${L.PIATTAFORME[p].nome}: ${esc(e.errore)}</p>`).join('');
+  const piattaforme = L.piattaformeDi(b).filter(p => AUTOMATICHE.includes(p));
+  if (aperta) {
+    const cambiata = L.quandoMs(b) !== prog.quando
+      || esiti.some(([p]) => (prog.testi || {})[p] !== L.testoPer(b, p));
+    return `<section class="sc-programma"><h3>Pubblicazione automatica</h3>
+      <p><strong>Esce ${esc(quando(prog.quando))}</strong> su ${nomi(esiti.map(([p]) => p))}.</p>
+      ${cambiata ? '<p class="sc-errore">Hai cambiato data, ora o didascalia dopo aver programmato: annulla e programma di nuovo.</p>' : ''}
+      ${errori}<button class="sc-btn bordo" data-act="annulla-uscita">Annulla programmazione</button></section>`;
+  }
+  if (b.stato === 'pubblicato') return errori ? `<section class="sc-programma">${errori}</section>` : '';
+  return `<section class="sc-programma"><h3>Pubblicazione automatica</h3>
+    ${errori}
+    <div class="sc-copertina">
+      <label class="sc-btn bordo">${b.uscita?.video ? 'Cambia video' : 'Carica il video'}<input type="file" accept="video/mp4,video/quicktime" data-file="uscita" hidden></label>
+      <span class="sc-nota" id="sc-caricamento">${b.uscita?.video ? esc(b.uscita.nome) : 'MP4 o MOV, fino a 300 MB'}</span>
+    </div>
+    <p class="sc-nota" id="sc-manca">${esc(rigaManca(b))}</p>
+    ${L.piattaformeDi(b).includes('tiktok') ? '<p class="sc-nota">TikTok non è compreso: programmalo da TikTok Studio.</p>' : ''}
+    <button class="sc-btn" data-act="programma-uscita">Programma${piattaforme.length ? ' su ' + nomi(piattaforme) : ''}</button>
+  </section>`;
+}
+
+function pubblica(b, copertina, aperte, admin) {
   const online = L.urlSicuro(b.permalink);
   const altre = L.piattaformeDi(b).filter(p => p !== 'instagram');
   const m = b.metriche || {};
@@ -87,11 +125,12 @@ function pubblica(b, copertina, aperte) {
       </div>
     </div>
     ${altre.length ? chiudibile('testi', 'Testo diverso per ' + altre.map(p => L.PIATTAFORME[p].nome).join(' e '), aperte, `<div class="sc-form">${altre.map(p => `<label class="sc-campo intero"><span>${L.PIATTAFORME[p].nome}</span>
-      <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}`;
+      <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}
+    ${admin ? programma(b) : ''}`;
 }
 
-export function corpo(b, copertina, aperte, passo) {
-  return passo === 0 ? scrivi(b, aperte) : passo === 1 ? gira(b) : pubblica(b, copertina, aperte);
+export function corpo(b, copertina, aperte, passo, admin) {
+  return passo === 0 ? scrivi(b, aperte) : passo === 1 ? gira(b) : pubblica(b, copertina, aperte, admin);
 }
 
 // Riga in basso: un tasto solo per andare avanti, e come tornare indietro.

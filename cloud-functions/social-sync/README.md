@@ -77,3 +77,23 @@ Console → **Cloud Scheduler** → *Crea job*
 Poi *Forza esecuzione*. Nei log deve comparire `Social aggiornati: {...}` senza
 righe "non aggiornato". Con Meta attivo, nella Hub in Feed compare "Profilo
 aggiornato al ..." con la data di oggi.
+
+## 5. Pubblicazione programmata (Instagram e Facebook)
+
+Un amministratore carica il video nella scheda (passo *Pubblica*) e preme
+**Programma**; la funzione pubblica all'ora scelta. TikTok resta a mano.
+
+1. Pubblica le regole: `firestore-rules/garden-river-conti-febed-CONSOLIDATO.rules`
+   (Firestore) e `firestore-rules/storage.rules` (Storage).
+2. Il token Meta deve avere anche `instagram_content_publish` e
+   `pages_manage_posts`.
+3. App Meta in modalità **Live** (chiede l'indirizzo della privacy): in
+   modalità sviluppo i post di Facebook possono restare visibili solo a chi
+   gestisce l'app.
+4. Cloud Scheduler: secondo job `social-pubblica`, frequenza `*/5 * * * *`,
+   POST sull'URL della funzione con `?azione=pubblica`, stessa intestazione
+   `X-Sync-Token`.
+
+Se la funzione non riesce, la scheda mostra il motivo e **non ritenta**: prima di
+riprogrammare controlla sul social che il video non sia uscito. Oltre 3 ore di
+ritardo non pubblica. I video caricati restano in Storage (`social_video/`).

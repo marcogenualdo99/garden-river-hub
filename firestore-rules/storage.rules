@@ -18,6 +18,7 @@ rules_version = '2';
 // Finora non è mai stato operativo (Storage non era attivo), quindi non è una
 // regressione.
 //
+// social_video/...      → video programmati dalla sezione Social (10/12/2026)
 // checkin/{prenId}/...  → foto documento inviate dall'ospite via check-in online
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -27,6 +28,15 @@ service firebase.storage {
       // Solo operatori con sessione PIN (claim 'operatore'), non gli anonimi.
       allow read:  if request.auth != null && request.auth.token.operatore == true;
       allow write: if false;
+    }
+
+    // Unica eccezione: i video da pubblicare in automatico (sezione Social),
+    // caricati dal browser da un amministratore.
+    match /social_video/{file} {
+      allow create: if request.auth != null && request.auth.token.operatore == true
+        && request.auth.token.ruolo == 'admin'
+        && request.resource.size < 300 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
     }
   }
 }

@@ -5,6 +5,8 @@ A ogni giro (Cloud Scheduler, v. README):
   2. legge da Meta (Graph API) profilo, ultimi post, copertine e numeri di
      Instagram e Facebook;
   3. aggiorna TikTok con i dati scritti nello stesso file del lunedi'.
+Chiamata con ?azione=pubblica (secondo job, ogni 5 minuti) pubblica invece su
+Instagram e Facebook i video programmati dalla Hub.
 Ogni parte e' indipendente: se una non e' configurata o fallisce, le altre vanno.
 
 Regole: non cancella mai niente e non riscrive testi, scene o note fatte nella
@@ -26,6 +28,7 @@ import io
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
@@ -353,6 +356,135 @@ def segna_partenze(db, contenuti, posts, adesso):
     return n
 
 
+# ── Pubblicazione programmata ──────────────────────────────────────────────
+# La Hub scrive in un contenuto il campo `programmazione`:
+#   {quando (ms), creato (ms), video (URL), testi {piattaforma: testo},
+#    esiti {piattaforma: {stato: in_attesa|preparazione|fatto|errore, ...}}}
+# Qui lo si pubblica quando e' ora. Regola d'oro: nel dubbio NON si ripubblica.
+VIDEO_AMMESSI = ('https://firebasestorage.googleapis.com/v0/b/'
+                 'garden-river-conti-febed.firebasestorage.app/o/social_video%2F')
+RITARDO_MASSIMO = 3 * ORA_MS     # oltre, meglio non uscire a un'ora a caso
+ATTESA_VIDEO = 18                # controlli, uno ogni 5 secondi, nello stesso giro
+
+
+def graph_post(percorso, token, **dati):
+    r = requests.post(f'{GRAPH}/{percorso}', data=dati,
+                      headers={'Authorization': f'Bearer {token}'}, timeout=60)
+    risposta = r.json()
+    if r.status_code != 200:
+        raise RuntimeError(f"Meta {percorso}: {risposta.get('error', {}).get('message', r.status_code)}")
+    return risposta
+
+
+def blocca(db, cid, piattaforma, prog):
+    """Segno scritto PRIMA del comando che pubblica: se c'e' gia', non si ripete."""
+    try:
+        db.collection('social_copertine').document(
+            f"_uscita_{cid}_{piattaforma}_{prog.get('creato')}").create({'quando': prog.get('quando')})
+        return True
+    except Exception as e:
+        print(f'Uscita {cid} su {piattaforma} gia\' tentata: {type(e).__name__}')
+        return False
+
+
+def ancora_voluta(rif, prog):
+    """Riletto un attimo prima di pubblicare: la programmazione puo' essere stata annullata."""
+    ora = (rif.get().to_dict() or {}).get('programmazione') or {}
+    return ora.get('creato') == prog.get('creato')
+
+
+def esci_instagram(db, token, rif, cid, prog, esito, adesso, pausa):
+    if esito.get('stato') == 'in_attesa':
+        contenitore = graph_post(f'{IG_USER_ID}/media', token, media_type='REELS', video_url=prog['video'],
+                                 caption=(prog.get('testi') or {}).get('instagram', ''), share_to_feed='true')['id']
+        esito = {'stato': 'preparazione', 'contenitore': contenitore, 'da': adesso}
+        rif.update({'programmazione.esiti.instagram': esito})
+
+    for _ in range(ATTESA_VIDEO):
+        stato = graph(esito['contenitore'], token, fields='status_code,status')
+        if stato.get('status_code') != 'IN_PROGRESS':
+            break
+        pausa(5)
+    codice = stato.get('status_code')
+    if codice == 'IN_PROGRESS':
+        if adesso - esito.get('da', adesso) > ORA_MS:
+            raise RuntimeError('Instagram non ha finito di elaborare il video')
+        return esito   # si riprova al prossimo giro
+    if codice != 'FINISHED':
+        raise RuntimeError(f"Instagram ha rifiutato il video: {stato.get('status') or codice}")
+    if not ancora_voluta(rif, prog):
+        return None
+    if not blocca(db, cid, 'instagram', prog):
+        raise RuntimeError('Uscita gia\' tentata: controlla su Instagram prima di riprogrammare')
+    media = graph_post(f'{IG_USER_ID}/media_publish', token, creation_id=esito['contenitore'])['id']
+    link = ''
+    try:
+        link = graph(media, token, fields='permalink').get('permalink', '')
+    except Exception as e:  # e' uscito: il link si recupera con l'aggiornamento dei numeri
+        print(f'Link del reel non letto: {e}')
+    return {'stato': 'fatto', 'link': link}
+
+
+def esci_facebook(db, token, rif, cid, prog, adesso):
+    token_pagina = graph(FB_PAGE_ID, token, fields='access_token')['access_token']
+    inizio_up = graph_post(f'{FB_PAGE_ID}/video_reels', token_pagina, upload_phase='start')
+    url = inizio_up.get('upload_url', '')
+    if not (urlparse(url).hostname or '').endswith('.facebook.com'):
+        raise RuntimeError('Facebook non ha dato un indirizzo di caricamento')
+    r = requests.post(url, headers={'Authorization': f'OAuth {token_pagina}', 'file_url': prog['video']}, timeout=200)
+    if r.status_code != 200:
+        raise RuntimeError(f'Facebook non ha preso il video ({r.status_code})')
+    if not ancora_voluta(rif, prog):
+        return None
+    if not blocca(db, cid, 'facebook', prog):
+        raise RuntimeError('Uscita gia\' tentata: controlla su Facebook prima di riprogrammare')
+    graph_post(f'{FB_PAGE_ID}/video_reels', token_pagina, upload_phase='finish', video_id=inizio_up['video_id'],
+               video_state='PUBLISHED', description=(prog.get('testi') or {}).get('facebook', ''))
+    return {'stato': 'fatto'}
+
+
+def pubblica_programmati(db, token, adesso, pausa=time.sleep):
+    fatti, errori = 0, []
+    for doc in db.collection('social_contenuti').stream():
+        c = doc.to_dict() or {}
+        prog = c.get('programmazione') or {}
+        if not isinstance(prog.get('quando'), (int, float)) or prog['quando'] > adesso:
+            continue
+        aperte = {p: e for p, e in (prog.get('esiti') or {}).items()
+                  if p in ('instagram', 'facebook') and (e or {}).get('stato') in ('in_attesa', 'preparazione')}
+        if not aperte:
+            continue
+        rif = db.collection('social_contenuti').document(doc.id)
+        for p, esito in aperte.items():
+            try:
+                if esito['stato'] == 'in_attesa' and adesso - prog['quando'] > RITARDO_MASSIMO:
+                    raise RuntimeError('Orario superato di oltre 3 ore: riprogramma')
+                if not str(prog.get('video', '')).startswith(VIDEO_AMMESSI):
+                    raise RuntimeError('Video non valido: ricaricalo dalla scheda')
+                if not ancora_voluta(rif, prog):
+                    break
+                nuovo = (esci_instagram(db, token, rif, doc.id, prog, esito, adesso, pausa) if p == 'instagram'
+                         else esci_facebook(db, token, rif, doc.id, prog, adesso))
+            except Exception as e:
+                print(f'Uscita {doc.id} su {p} non riuscita: {e}')
+                errori.append(f'{p}: {e}')
+                nuovo = {'stato': 'errore', 'errore': str(e)[:300]}
+            if nuovo is None:   # annullata mentre si preparava
+                break
+            campi = {f'programmazione.esiti.{p}': nuovo}
+            if nuovo['stato'] == 'fatto':
+                fatti += 1
+                uscita = datetime.fromtimestamp(adesso / 1000, ROMA)
+                campi.update(stato='pubblicato', data=uscita.strftime('%Y-%m-%d'), ora=uscita.strftime('%H:%M'),
+                             aggiornato=adesso)
+                if p == 'instagram' and nuovo.get('link'):
+                    campi['permalink'] = nuovo['link']
+            # Se e' gia' uscito si segna comunque, anche se annullato nel frattempo.
+            if nuovo['stato'] == 'fatto' or ancora_voluta(rif, prog):
+                rif.update(campi)
+    return fatti, errori
+
+
 # ── Sincronizzazione ───────────────────────────────────────────────────────
 def sincronizza_post(db, posts, numeri_di, scarica, adesso):
     """posts: media di Instagram, dal piu' recente. Restituisce (contenuti, conteggi)."""
@@ -565,6 +697,14 @@ def social_sync(request):
     if not segreto or not hmac.compare_digest(ricevuto, segreto):
         return (json.dumps({'ok': False, 'errore': 'non autorizzato'}), 403, intestazioni)
     token = os.environ.get('META_TOKEN', '').strip()
+    if (getattr(request, 'args', None) or {}).get('azione') == 'pubblica':
+        if not token:
+            return (json.dumps({'ok': False, 'errore': 'manca META_TOKEN'}), 500, intestazioni)
+        from google.cloud import firestore
+        fatti, errori = pubblica_programmati(firestore.Client(), token, int(time.time() * 1000))
+        if fatti or errori:
+            print(f'Pubblicati: {fatti}, errori: {errori}')
+        return (json.dumps({'ok': not errori, 'pubblicati': fatti, 'errori': errori}), 500 if errori else 200, intestazioni)
     cartella = os.environ.get('DRIVE_CARTELLA', '').strip()
     if not token and not cartella:
         return (json.dumps({'ok': False, 'errore': 'configura META_TOKEN o DRIVE_CARTELLA'}), 500, intestazioni)

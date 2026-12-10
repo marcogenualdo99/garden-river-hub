@@ -37,6 +37,7 @@ async function memoria() {
     async crea(dati, id = nuovoId()) { contenuti.set(id, structuredClone(dati)); avvisa(); return id; },
     async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
     async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico); avvisa(); },
+    async caricaVideo(id, file, avanzamento) { avanzamento(100); return { video: URL.createObjectURL(file), nome: file.name }; },
     async importa(lista, immagini = [], nuovoProfilo) {
       const n = { contenuti: 0, immagini: 0 };
       lista.forEach(({ id, ...d }) => { if (!contenuti.has(id)) { contenuti.set(id, d); n.contenuti++; } });
@@ -80,6 +81,16 @@ async function firestore() {
     async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },
     async elimina(id) { await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
     copertina: (id, img) => img ? fs.setDoc(rifImg(id), { img }) : fs.deleteDoc(rifImg(id)),
+    // Il video per la pubblicazione automatica: lo scrive solo un amministratore
+    // (regole Storage), Meta lo scarica dall'indirizzo con il suo codice.
+    async caricaVideo(id, file, avanzamento) {
+      const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js');
+      const dove = st.ref(st.getStorage(app), `social_video/${id}_${Date.now()}.${file.type === 'video/quicktime' ? 'mov' : 'mp4'}`);
+      const invio = st.uploadBytesResumable(dove, file, { contentType: file.type });
+      await new Promise((ok, ko) => invio.on('state_changed',
+        s => avanzamento(Math.round(s.bytesTransferred / s.totalBytes * 100)), ko, ok));
+      return { video: await st.getDownloadURL(dove), nome: file.name };
+    },
     // Aggiunge solo ciò che manca: non sovrascrive mai il lavoro già fatto.
     async importa(lista, immagini = [], profilo) {
       const idDi = async nome => new Set((await fs.getDocs(fs.collection(db, nome))).docs.map(d => d.id));

@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=16';
-import * as S from './scheda.js?v=16';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=16';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=16';
+import * as L from './logica.js?v=17';
+import * as S from './scheda.js?v=17';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=17';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=17';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -611,7 +611,7 @@ function disegnaScheda() {
   const b = scheda.bozza;
   $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
   if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
-  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo);
+  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin());
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
@@ -663,6 +663,25 @@ function preparaCopertina(file) {
   });
 }
 
+async function caricaUscita(file) {
+  const s = scheda;
+  if (!/^video\/(mp4|quicktime)$/.test(file.type)) return toast('Serve un video MP4 o MOV', true);
+  if (file.size > 300 * 1024 * 1024) return toast('Il video supera i 300 MB', true);
+  if (!(s.bozza.titolo || '').trim()) return toast('Scrivi prima il titolo', true);
+  await salvaOra();
+  if (!s.id) return;
+  try {
+    const caricato = await dati.caricaVideo(s.id, file, p => { const el = $('sc-caricamento'); if (el) el.textContent = `Caricamento ${p}%`; });
+    s.bozza.uscita = caricato;
+    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato });
+    toast('Video caricato');
+  } catch (e) {
+    console.error(e);
+    toast('Video non caricato: ' + (e.code || e.message), true);
+    if (scheda === s) ridisegnaScheda();
+  }
+}
+
 // ── Azioni ─────────────────────────────────────────────────────────────────
 async function rifai(id) {
   const c = trova(id);
@@ -698,6 +717,33 @@ async function importaFile(file) {
 }
 
 const AZIONI = {
+  'programma-uscita': () => {
+    const b = scheda.bozza;
+    if (!admin()) return;
+    const mancano = L.perProgrammare(b);
+    if (mancano.length) return toast('Per programmare manca: ' + mancano.join(', '), true);
+    const piattaforme = L.piattaformeDi(b).filter(p => p === 'instagram' || p === 'facebook');
+    const quando = L.quandoMs(b);
+    const nomi = piattaforme.map(p => L.PIATTAFORME[p].nome).join(' e ');
+    if (!confirm(`Pubblicare in automatico su ${nomi} il ${L.dataBreve(b.data)} alle ${b.ora}?`)) return;
+    b.programmazione = {
+      quando, creato: Date.now(), da: sessione.nome, video: b.uscita.video,
+      testi: Object.fromEntries(piattaforme.map(p => [p, L.testoPer(b, p)])),
+      esiti: Object.fromEntries(piattaforme.map(p => [p, { stato: 'in_attesa' }])),
+    };
+    b.stato = 'programmato';
+    b.programmati = Object.fromEntries(piattaforme.map(p => [p, true]));
+    ridisegnaScheda();
+    salvaOra();
+  },
+  'annulla-uscita': () => {
+    scheda.bozza.programmazione = null;
+    scheda.bozza.stato = 'pronto';
+    scheda.bozza.programmati = {};
+    ridisegnaScheda();
+    salvaOra();
+    toast('Programmazione annullata');
+  },
   vai: el => { ui.vista = el.dataset.vista; ui.scelto = null; window.scrollTo(0, 0); },
   giro: () => { mostraGiro(true); history.pushState({ sopra: true }, ''); },
   'chiudi-giro': () => { mostraGiro(false); if (history.state?.sopra) history.back(); },
@@ -812,6 +858,8 @@ document.addEventListener('input', e => {
     scheda.bozza.metriche = m;
   } else return;
   $('scheda-avanza').innerHTML = S.avanzamento(scheda.bozza);
+  // Solo la riga di cosa manca: ridisegnare tutto toglierebbe il cursore.
+  if ($('sc-manca')) $('sc-manca').textContent = S.rigaManca(scheda.bozza);
   programmaSalvataggio();
 });
 
@@ -829,6 +877,11 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.file === 'uscita' && t.files[0]) {
+    const file = t.files[0];
+    t.value = '';
+    return caricaUscita(file);
+  }
   if (t.dataset.filtroBanca !== undefined) { ui.quandoBanca = t.value; disegna(); }
   if (t.id === 'file-import' && t.files[0]) { await importaFile(t.files[0]); t.value = ''; }
   if (t.dataset.piattaforma) {

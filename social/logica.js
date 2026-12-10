@@ -291,3 +291,20 @@ export function partenze(contenuti, adesso = Date.now()) {
   }).filter(Boolean).sort((a, b) => b.c.data.localeCompare(a.c.data)).slice(0, 8);
   return { lista, mediana };
 }
+
+// ── Pubblicazione automatica ───────────────────────────────────────────────
+export const quandoMs = c => c.data && c.ora ? new Date(`${c.data}T${c.ora}`).getTime() : 0;
+
+// Cosa manca prima di poter premere "Programma".
+export function perProgrammare(c, adesso = Date.now()) {
+  const p = piattaformeDi(c).filter(x => x === 'instagram' || x === 'facebook');
+  const out = [];
+  if (!(c.titolo || '').trim()) out.push('il titolo');
+  if (!p.length) out.push('Instagram o Facebook tra le piattaforme');
+  if (tipoDi(c) !== 'reel') out.push('un video verticale (reel) come tipo di uscita');
+  if (!c.uscita?.video) out.push('il video');
+  if (quandoMs(c) <= adesso) out.push('giorno e ora futuri');
+  if (p.some(x => !testoPer(c, x).trim())) out.push('la didascalia');
+  if (p.some(x => /\[[^\]]*\]/.test(testoPer(c, x)))) out.push('le parti tra parentesi quadre da completare');
+  return out;
+}
