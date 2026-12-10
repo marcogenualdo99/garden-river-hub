@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=18';
-import * as S from './scheda.js?v=18';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=18';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=18';
+import * as L from './logica.js?v=22';
+import * as S from './scheda.js?v=22';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=22';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=22';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -15,6 +15,7 @@ let sessione = null;
 let contenuti = [];
 let copertine = new Map();
 let datiProfilo = {};      // foto, numeri e storie in evidenza dei profili veri
+let campagne = null;       // pubblicita' di Meta, lette dalla funzione cloud
 let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
 const ui = {
   vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
@@ -27,6 +28,14 @@ const ui = {
   pulito: false,       // profilo senza i segni di programmazione
   bio: false,
   ordina: 'condivisioni',
+  canaleRis: 'instagram',
+  periodo: 'tutto',
+  tutteRighe: false,
+  campagna: 'tutte',
+  adsLivello: 'campagne',
+  adsPeriodo: 'totale',
+  adsDentro: null,       // { campagna } oppure { gruppo }: filtro come in Gestione inserzioni
+  adsOrdine: 'spesa',
   caricato: false,
 };
 let scheda = null;     // { id|null, bozza, base (ultima versione dal server), aperte, copertina }
@@ -365,32 +374,91 @@ function vistaFeed() {
 }
 
 // ── RISULTATI ──────────────────────────────────────────────────────────────
-const cella = (v, m, nome, dec) => `<div class="sc-numero"><small>${nome}</small><b>${L.num(v, dec)}</b>
-  <em class="${v >= m ? 'su' : 'giu'}">${m > 0 && Number.isFinite(v) ? L.num(v / m, 1) + '×' : ''}</em></div>`;
+const cella = (v, m, nome, dec) => {
+  // Si colora solo cio' che e' davvero fuori dal solito.
+  const x = m > 0 && Number.isFinite(v) ? v / m : 0;
+  return `<div class="sc-numero"><small>${nome}</small><b>${L.num(v, dec)}</b>${x >= 1.5 ? `<em class="su">${L.num(x, 1)}×</em>` : ''}</div>`;
+};
 
-// In cima ai risultati: cosa ha funzionato delle idee proposte.
-function funziona(med) {
-  const revisione = contenuti.filter(c => c.origine === 'piano' && c.revisione)
+const miniatura = c => copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>';
+const voce = (c, sotto) => `<button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${miniatura(c)}<span><strong>${esc(titoloDi(c))}</strong><small>${sotto}</small></span></button>`;
+
+// Quattro numeri in cima.
+function inBreve(r, conf) {
+  const P = L.PIATTAFORME[ui.canaleRis];
+  const follower = (datiProfilo[ui.canaleRis] || {}).follower;
+  const campo = { instagram: 'ig', facebook: 'fb' }[ui.canaleRis];
+  const giorni = Object.entries(storico.giorni || {}).filter(([, v]) => campo && Number.isFinite(v[campo])).sort(([a], [b]) => a.localeCompare(b)).slice(-30);
+  const cambio = giorni.length > 1 ? giorni.at(-1)[1][campo] - giorni[0][1][campo] : null;
+  const [prima, nomePrima] = conf.colonne[0];
+  const riquadro = (nome, valore, sotto) => `<div class="sc-card sc-breve"><small>${nome}</small><b>${valore}</b><span>${sotto}</span></div>`;
+  return `<div class="sc-breve-riga">
+    ${riquadro('Follower ' + P.nome, follower ? L.num(follower) : '–', cambio === null ? 'ad oggi' : `${cambio > 0 ? '+' : ''}${L.num(cambio)} da ${esc(L.dataBreve(giorni[0][0]))}`)}
+    ${riquadro(`${conf.cosa[0].toUpperCase()}${conf.cosa.slice(1)} nel periodo`, L.num(r.righe.length), 'con i numeri')}
+    ${riquadro(nomePrima + ', di solito', L.num(r.mediane[prima]), 'la metà fa di più, la metà di meno')}
+    ${r.migliore ? `<button class="sc-card sc-breve sc-migliore" data-act="apri" data-id="${esc(r.migliore.c.id)}">${miniatura(r.migliore.c)}<span><small>Il migliore</small><strong>${esc(titoloDi(r.migliore.c))}</strong></span></button>` : ''}
+  </div>`;
+}
+
+// Un video d'esempio: copertina, i numeri che contano e cosa farci.
+function esempio({ c, n }, conf, rifallo) {
+  const numeri = conf.colonne.filter(([k]) => conf.qualita.includes(k) || k === conf.colonne[0][0])
+    .map(([k, nome, dec]) => `<span><b>${L.num(n[k], dec)}</b> ${nome.toLowerCase()}</span>`).join('');
+  const link = L.urlSicuro(ui.canaleRis === 'tiktok' ? c.permalinkTk : ui.canaleRis === 'instagram' ? c.permalink : '');
+  return `<div class="sc-esempio">
+    ${voce(c, c.data ? esc(L.dataBreve(c.data)) : '')}
+    <div class="sc-esempio-numeri">${numeri}</div>
+    <div class="sc-esempio-azioni">${link ? `<a class="sc-link" href="${esc(link)}" target="_blank" rel="noopener">Guarda il video</a>` : ''}${rifallo ? `<button class="sc-link" data-act="rifai" data-id="${esc(c.id)}">Rifallo</button>` : ''}</div>
+  </div>`;
+}
+
+// Cosa fare: tre categorie, ognuna con i suoi video.
+function consigli(r, conf) {
+  const quali = ui.canaleRis === 'instagram' ? 'salvataggi e condivisioni' : ui.canaleRis === 'tiktok' ? 'mi piace e condivisioni' : 'reazioni e condivisioni';
+  const gruppo = (tono, titolo, perche, righe, rifallo) => righe.length ? `<div class="sc-categoria">
+    <div class="sc-categoria-testa"><em class="${tono}">${titolo}</em><p>${perche}</p></div>
+    <div class="sc-esempi">${righe.map(x => esempio(x, conf, rifallo)).join('')}</div>
+  </div>` : '';
+  const blocchi = gruppo('su', 'Punta su', r.punta ? `<strong>${esc(r.punta.nome)}</strong>: ${L.num(r.punta.forza, 1)}× il tuo solito in ${quali}, su ${r.punta.quanti} ${conf.cosa}.` : '', r.esempi.punta, true)
+    + gruppo('bene', 'Andati bene', `I migliori ${r.punta ? 'nelle altre serie' : 'del periodo'} in ${quali}.`, r.esempi.bene, true)
+    + gruppo('giu', 'Da non rifare così', `Sotto il tuo solito in ${quali}.${r.meno ? ` La serie più debole è <strong>${esc(r.meno.nome)}</strong> (${L.num(r.meno.forza, 1)}×).` : ''} Cambia inizio o argomento.`, r.esempi.male, false);
+  const revisione = ui.canaleRis === 'instagram' && contenuti.filter(c => c.origine === 'piano' && c.revisione)
     .sort((a, b) => L.settimanaDi(b).localeCompare(L.settimanaDi(a)))[0];
-  const idee = L.ideePubblicate(contenuti).slice(0, 12);
-  // Salvataggi e condivisioni contano più delle visualizzazioni.
-  const sopra = i => [i.salvataggi / med.salvataggi, i.condivisioni / med.condivisioni].filter(Number.isFinite);
   return `<section class="sc-card sc-funziona">
-    <h3>Cosa funziona per te</h3>
-    ${revisione ? `<p class="sc-testo">${esc(revisione.revisione)}</p>` : ''}
-    <h4>Le idee proposte che hai pubblicato</h4>
+    <h3>Cosa fare</h3>
+    ${blocchi || '<p class="sc-nota">In questo periodo ci sono troppo pochi contenuti per dare un consiglio. Allarga il periodo.</p>'}
+    ${revisione ? `<details class="sc-analisi"><summary>Analisi della settimana</summary><p class="sc-testo">${esc(revisione.revisione)}</p></details>` : ''}
+  </section>`;
+}
+
+// Confronto tra serie: una barra per serie, 1× = il tuo solito.
+function perSerie(r, conf) {
+  if (r.serie.length < 2) return '';
+  const max = Math.max(1, ...r.serie.map(s => s.forza));
+  return `<section class="sc-card sc-serie">
+    <h3>Quale serie rende di più</h3>
+    ${r.serie.map(s => `<div class="sc-serie-riga">
+      <span>${esc(s.nome)}<small>${s.quanti} ${conf.cosa}</small></span>
+      <div class="sc-barretta"><i style="width:${Math.round(s.forza / max * 100)}%"></i><u style="left:${Math.round(100 / max)}%"></u></div>
+      <b>${L.num(s.forza, 1)}×</b>
+    </div>`).join('')}
+    <p class="sc-nota">1× (la tacca) = il tuo solito. La serie è quella scritta nella scheda; per i contenuti più vecchi è dedotta dal testo.</p>
+  </section>`;
+}
+
+// Le idee del piano che sono diventate video.
+function ideeRealizzate(med) {
+  const idee = L.ideePubblicate(contenuti).slice(0, 12);
+  if (!idee.length) return '';
+  return `<section class="sc-card sc-idee">
+    <h3>Le idee proposte che hai pubblicato</h3>
     ${idee.map(({ idea, video }) => {
-      const i = L.indici(video), r = sopra(i);
+      const i = L.indici(video);
+      const r = [i.salvataggi / med.salvataggi, i.condivisioni / med.condivisioni].filter(Number.isFinite);
       const bene = r.length && r.reduce((a, b) => a + b, 0) / r.length >= 1;
-      return `<div class="sc-risultato">
-        <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(video.id)}">${copertine.has(video.id) ? `<img src="${esc(copertine.get(video.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(idea))}</strong><small>${video.data ? esc(L.dataBreve(video.data)) : ''}${idea.pilastro ? ' · ' + esc(idea.pilastro) : ''}</small></span></button>
-        ${cella(i.views, med.views, 'Visualizzazioni', 0)}
-        ${cella(i.salvataggi, med.salvataggi, 'Salvataggi', 1)}
-        ${cella(i.condivisioni, med.condivisioni, 'Condivisioni', 1)}
-        <span class="sc-risultato-azione"><span class="sc-esito ${bene ? 'su' : ''}">${bene ? 'Da ripetere' : 'Sotto la media'}</span></span>
-      </div>`;
-    }).join('') || '<p class="sc-nota">Ancora nessuna. Quando pubblichi un video nato da una proposta, qui vedi com\'è andato rispetto alla tua media.</p>'}
-    ${idee.length ? '<p class="sc-nota">Salvataggi e condivisioni sono ogni 1.000 visualizzazioni; × = quante volte la tua mediana.</p>' : ''}
+      return `<div class="sc-partenza">${voce(video, esc([video.data && L.dataBreve(video.data), idea.pilastro].filter(Boolean).join(' · ')))}
+        <span class="sc-risultato-azione"><span class="sc-esito ${bene ? 'su' : ''}">${bene ? 'Da ripetere' : 'Sotto la media'}</span></span></div>`;
+    }).join('')}
   </section>`;
 }
 
@@ -400,8 +468,7 @@ function andamento() {
   const follower = giorni.filter(([, v]) => Number.isFinite(v.ig)).map(([g, v]) => [g, v.ig]);
   const visite = giorni.filter(([, v]) => Number.isFinite(v.views)).map(([g, v]) => [g, v.views]);
   if (follower.length < 2) {
-    return `<section class="sc-card sc-andamento"><h3>Andamento</h3>
-      <p class="sc-nota">Lo storico parte con il collegamento a Meta: servono almeno due giorni di dati.</p></section>`;
+    return '<p class="sc-nota sc-attesa">Il grafico dei follower compare dopo due giorni di dati.</p>';
   }
   const cambio = follower.at(-1)[1] - follower[0][1];
   const settimana = visite.slice(-7).reduce((s, [, v]) => s + v, 0);
@@ -465,31 +532,151 @@ function partenze() {
 }
 
 function vistaRisultati() {
-  const med = L.mediane(contenuti);
-  if (!med.quanti) return andamento() + vuoto('Ancora nessun numero. Apri un contenuto pubblicato e scrivi visualizzazioni, salvataggi e condivisioni.');
-  const lista = contenuti.filter(c => c.stato === 'pubblicato' && L.indici(c))
-    .sort((a, b) => (L.indici(b)[ui.ordina] || 0) - (L.indici(a)[ui.ordina] || 0))
-    .slice(0, 30);
-  return `<p class="sc-fonte">I numeri di questa pagina sono di <strong>Instagram</strong>. TikTok e Facebook si vedono nel Feed.</p>${funziona(med)}${andamento()}${partenze()}<h3>Tutti i tuoi reel su Instagram</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
-      `<span class="sc-nota">Instagram, ${med.quanti} reel. × = quante volte la mediana.</span>`)}
+  const conf = L.CANALI_RIS[ui.canaleRis];
+  const r = L.riepilogo(contenuti, ui.canaleRis, ui.periodo, oggi());
+  const ig = ui.canaleRis === 'instagram';
+  const comandi = barra(
+    segmenti('canale-ris', ui.canaleRis, Object.entries(L.PIATTAFORME).map(([id, P]) => [id, `<i class="sc-punto pf-${id}"></i>${P.nome}`]), 'Piattaforma'),
+    segmenti('periodo', ui.periodo, [['tutto', 'Tutto'], ['90', 'Ultimi 90 giorni'], ['estate', 'Estate']], 'Periodo'));
+  if (!r.righe.length) {
+    return comandi + vuoto(`Nessun numero di ${L.PIATTAFORME[ui.canaleRis].nome} in questo periodo.`) + (ig ? andamento() : '');
+  }
+  const ordine = conf.colonne.some(([k]) => k === ui.ordina) ? ui.ordina : 'condivisioni';
+  const lista = [...r.righe].sort((a, b) => (b.n[ordine] || 0) - (a.n[ordine] || 0));
+  const visibili = ui.tutteRighe ? lista : lista.slice(0, 10);
+  const breve = { views: 'Più visti', salvataggi: 'Più salvati', condivisioni: 'Più condivisi', reazioni: ui.canaleRis === 'tiktok' ? 'Più piaciuti' : 'Più reazioni', commenti: 'Più commentati' };
+  return `${comandi}${inBreve(r, conf)}${consigli(r, conf)}${perSerie(r, conf)}${ig ? andamento() + partenze() + ideeRealizzate(r.mediane) : ''}
+    <h3 class="sc-ris-titolo">Classifica</h3>
+    ${barra(segmenti('ordina', ordine, conf.colonne.map(([k]) => [k, breve[k]]), 'Ordina'), '<span class="sc-nota">In verde quante volte il tuo solito, da 1,5× in su.</span>')}
     <div class="sc-card sc-tabella">
       <div class="sc-risultato sc-risultato-testa">
         <span class="sc-risultato-titolo">Contenuto</span>
-        <span class="sc-numero">Visualizzazioni<small>mediana ${L.num(med.views)}</small></span>
-        <span class="sc-numero">Salvataggi ogni 1.000<small>mediana ${L.num(med.salvataggi, 1)}</small></span>
-        <span class="sc-numero">Condivisioni ogni 1.000<small>mediana ${L.num(med.condivisioni, 2)}</small></span>
+        ${conf.colonne.map(([k, nome, dec]) => `<span class="sc-numero">${nome}<small>di solito ${L.num(r.mediane[k], dec)}</small></span>`).join('')}
         <span class="sc-risultato-azione"></span>
       </div>
-    ${lista.map(c => {
-      const i = L.indici(c);
-      return `<div class="sc-risultato">
-        <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(c))}</strong><small>${c.data ? esc(L.dataBreve(c.data)) : ''}</small></span></button>
-        ${cella(i.views, med.views, 'Visualizzazioni', 0)}
-        ${cella(i.salvataggi, med.salvataggi, 'Salvataggi', 1)}
-        ${cella(i.condivisioni, med.condivisioni, 'Condivisioni', 1)}
+    ${visibili.map(({ c, n }) => `<div class="sc-risultato">
+        ${voce(c, c.data ? esc(L.dataBreve(c.data)) : '')}
+        ${conf.colonne.map(([k, nome, dec]) => cella(n[k], r.mediane[k], nome, dec)).join('')}
         <span class="sc-risultato-azione"><button class="sc-btn bordo" data-act="rifai" data-id="${esc(c.id)}">Rifallo</button></span>
-      </div>`;
-    }).join('')}</div>`;
+      </div>`).join('')}
+    </div>
+    ${lista.length > 10 ? `<button class="sc-btn bordo sc-mostra" data-act="tutte-righe">${ui.tutteRighe ? 'Mostra solo i primi 10' : `Mostra tutti (${lista.length})`}</button>` : ''}`;
+}
+
+// ── CAMPAGNE PUBBLICITARIE (solo amministratori, sola lettura) ─────────────
+const soldi = n => Number.isFinite(n) ? L.num(n, 2) + ' €' : '–';
+
+const LIVELLI = [['campagne', 'Campagne'], ['gruppi', 'Gruppi di inserzioni'], ['inserzioni', 'Inserzioni']];
+const budgetDi = x => x.budgetGiorno ? `${soldi(x.budgetGiorno)}<small>al giorno</small>` : x.budgetTotale ? `${soldi(x.budgetTotale)}<small>in totale</small>` : '–';
+
+// Le righe del livello scelto, ognuna con la sua campagna (serve per giudicarla).
+function righeAds(lista) {
+  const d = ui.adsDentro || {};
+  const dentro = lista.filter(c => !d.campagna || c.id === d.campagna);
+  if (ui.adsLivello === 'campagne') return dentro.map(c => ({ x: c, c }));
+  const gruppi = dentro.flatMap(c => (c.gruppi || []).map(g => ({ x: g, c, g }))).filter(r => !d.gruppo || r.g.id === d.gruppo);
+  if (ui.adsLivello === 'gruppi') return gruppi;
+  return gruppi.flatMap(({ c, g }) => (g.inserzioni || []).map(a => ({ x: a, c, g })));
+}
+
+function tabellaAds(lista) {
+  const p = ui.adsPeriodo, livello = ui.adsLivello;
+  const inserzioni = livello === 'inserzioni';
+  const colonne = [   // [chiave, titolo, valore per ordinare, cella]
+    ['risultati', 'Risultati', r => r.r.quanti, r => `${L.num(r.r.quanti)}<small>${r.r.nome}</small>`],
+    ['costo', 'Costo per risultato', r => r.r.costo, r => `${soldi(r.r.costo)}${r.r.perMille ? '<small>ogni 1.000</small>' : ''}`],
+    ...(inserzioni ? [] : [['budget', 'Budget', r => r.x.budgetGiorno || r.x.budgetTotale || 0, r => budgetDi(r.x)]]),
+    ['spesa', 'Importo speso', r => r.n.spesa, r => soldi(r.n.spesa)],
+    ['copertura', 'Copertura', r => r.n.copertura, r => L.num(r.n.copertura)],
+    ['impressioni', 'Impression', r => r.n.impressioni, r => L.num(r.n.impressioni)],
+    ['frequenza', 'Frequenza', r => r.n.frequenza, r => r.n.frequenza ? L.num(r.n.frequenza, 2) : '–'],
+    ['clic', 'Clic sul link', r => r.n.clic, r => L.num(r.n.clic)],
+    ['ctr', 'CTR', r => r.i.ctr, r => Number.isFinite(r.i.ctr) ? L.num(r.i.ctr, 2) + '%' : '–'],
+    ['cpc', 'CPC', r => r.i.cpc, r => soldi(r.i.cpc)],
+    ['cpm', 'CPM', r => r.i.cpm, r => soldi(r.i.cpm)],
+  ];
+  const ordine = colonne.find(k => k[0] === ui.adsOrdine) || colonne.find(k => k[0] === 'spesa');
+  // I costi dal più basso, tutto il resto dal più alto.
+  const verso = ['costo', 'cpc', 'cpm'].includes(ordine[0]) ? 1 : -1;
+  const valore = r => Number.isFinite(ordine[2](r)) ? ordine[2](r) : verso * Infinity;
+  const righe = righeAds(lista).map(r => ({ ...r, n: r.x[p], i: L.indiciAds(r.x[p]), r: L.risultatoDi(r.x[p], r.c.obiettivo) }))
+    .sort((a, b) => verso * (valore(a) - valore(b)) || 0);
+  const somma = righe.reduce((a, r) => { for (const k of ['spesa', 'impressioni', 'clic', 'contatti', 'messaggi', 'interazioni']) a[k] = (a[k] || 0) + (r.n[k] || 0); return a; }, {});
+  const totale = { spesa: soldi(somma.spesa || 0), impressioni: L.num(somma.impressioni || 0), clic: L.num(somma.clic || 0),
+    ctr: somma.impressioni ? L.num(somma.clic * 100 / somma.impressioni, 2) + '%' : '–', cpc: somma.clic ? soldi(somma.spesa / somma.clic) : '–',
+    cpm: somma.impressioni ? soldi(somma.spesa * 1000 / somma.impressioni) : '–' };
+
+  const nome = ({ x, c, g, n }) => {
+    const sotto = livello === 'campagne' ? [L.OBIETTIVI[c.obiettivo], `${(c.gruppi || []).length} gruppi`]
+      : livello === 'gruppi' ? [x.pubblico || c.nome] : [g.nome];
+    const voto = inserzioni ? L.votoInserzione(n, c[p], c.obiettivo) : null;
+    const pallino = `<i class="sc-stato-ads ${x.stato === 'attiva' ? 'acceso' : ''}"></i>${esc(x.stato)}`;
+    const testo = `<strong>${esc(x.nome)}</strong><small>${esc(sotto.filter(Boolean).join(' · '))}</small><small>${pallino}${voto ? `<em class="sc-voto ${voto.voto}">${voto.testo}</em>` : ''}</small>`;
+    if (!inserzioni) return `<button class="sc-nome-ads" data-act="ads-dentro" data-id="${esc(x.id)}"><span>${testo}</span></button>`;
+    const img = x.anteprima?.startsWith('data:image/') ? `<img src="${esc(x.anteprima)}" alt="">` : `<i class="sc-senza">${x.video ? 'Video' : 'Foto'}</i>`;
+    const link = L.urlSicuro(x.link);
+    return `<div class="sc-nome-ads">${img}<span>${testo}${x.testo ? `<small class="sc-testo-ads">${esc(x.testo)}</small>` : ''}${link ? `<a class="sc-link" href="${esc(link)}" target="_blank" rel="noopener">Vedi l'anteprima</a>` : ''}</span></div>`;
+  };
+
+  const d = ui.adsDentro;
+  const scelto = d && (d.gruppo ? lista.flatMap(c => c.gruppi || []).find(g => g.id === d.gruppo) : lista.find(c => c.id === d.campagna));
+  return `${barra(segmenti('ads-livello', livello, LIVELLI, 'Livello'), segmenti('ads-periodo', p, [['totale', 'Totale'], ['ultimi30', '30 giorni'], ['ultimi7', '7 giorni']], 'Periodo'))}
+    ${scelto ? `<p class="sc-filtro-ads">Solo ${d.gruppo ? 'il gruppo' : 'la campagna'} «${esc(scelto.nome)}» <button class="sc-link" data-act="ads-tutto">Togli il filtro</button></p>` : ''}
+    <div class="sc-card sc-meta"><table>
+      <tr><th>${LIVELLI.find(l => l[0] === livello)[1]}</th>${colonne.map(([k, t]) => `<th aria-sort="${k === ordine[0] ? (verso > 0 ? 'ascending' : 'descending') : 'none'}"><button data-act="ads-ordine" data-v="${k}">${t}</button></th>`).join('')}</tr>
+      ${righe.map(r => `<tr><td>${nome(r)}</td>${colonne.map(k => `<td>${k[3](r)}</td>`).join('')}</tr>`).join('')
+        || `<tr><td colspan="${colonne.length + 1}">Niente da mostrare.</td></tr>`}
+      ${righe.length > 1 ? `<tr class="sc-totale"><td>Totale di ${righe.length}</td>${colonne.map(([k]) => `<td>${totale[k] || ''}</td>`).join('')}</tr>` : ''}
+    </table></div>`;
+}
+
+// Cosa fare per ogni campagna, con posizioni ed età.
+function schedaCampagna(c) {
+  const consigli = L.consigliCampagna(c);
+  const tabella = (titolo, righe) => righe?.length ? `<h4>${titolo}</h4><div class="sc-scorre"><table>
+    <tr><th></th><th>Spesa</th><th>Clic</th><th>Costo per clic</th><th>Contatti</th></tr>
+    ${righe.map(r => { const x = L.indiciAds(r); return `<tr><td>${esc(r.nome)}</td><td>${soldi(r.spesa)}</td><td>${L.num(r.clic)}</td><td>${soldi(x.cpc)}</td><td>${L.num(x.contatti)}</td></tr>`; }).join('')}
+  </table></div>` : '';
+  return `<article class="sc-card sc-campagna">
+    <header><h3>${esc(c.nome)}</h3><span class="sc-esito ${c.stato === 'attiva' ? 'su' : ''}">${esc(c.stato)}</span></header>
+    ${consigli.length ? `<div class="sc-ottimizza">${consigli.map(x => `<p><strong>${esc(x.titolo)}</strong><span>${esc(x.perche)}</span></p>`).join('')}</div>`
+      : '<p class="sc-nota">Niente di evidente da cambiare adesso.</p>'}
+    ${c.posizioni?.length || c.eta?.length ? `<details><summary>Posizioni ed età</summary>${tabella('Dove è stata vista', c.posizioni)}${tabella('Fasce di età', c.eta)}</details>` : ''}
+  </article>`;
+}
+
+// Senza campagne attive: il reel andato meglio e' il primo da sponsorizzare.
+function proposta() {
+  const r = L.riepilogo(contenuti, 'instagram', 'tutto', oggi()).migliore;
+  if (!r) return '';
+  return `<div class="sc-card sc-idea-ads"><h3>Da dove ripartire</h3>
+    <p class="sc-nota">Il contenuto che ha raccolto più salvataggi e condivisioni è un buon candidato da sponsorizzare, con obiettivo «Traffico» o «Contatti».</p>
+    <div class="sc-partenza">${voce(r.c, r.c.data ? esc(L.dataBreve(r.c.data)) : '')}</div></div>`;
+}
+
+function vistaCampagne() {
+  const lista = campagne?.campagne || [];
+  const errore = campagne?.errore && (campagne.tentato || 0) > (campagne.aggiornato || 0)
+    ? `<p class="sc-avviso">L'ultima lettura non è riuscita: ${esc(campagne.errore)}</p>` : '';
+  if (!campagne?.aggiornato) return errore + vuoto('Le campagne non sono ancora state lette. Compaiono al prossimo aggiornamento automatico.');
+  const attive = lista.filter(c => c.stato === 'attiva');
+  const filtro = attive.length ? ui.campagna : 'tutte';
+  const p = ui.adsPeriodo;
+  const viste = filtro === 'attive' ? attive : lista;
+  const spesa = viste.reduce((a, c) => a + c[p].spesa, 0);
+  const clic = viste.reduce((a, c) => a + c[p].clic, 0);
+  const contatti = viste.reduce((a, c) => a + L.indiciAds(c[p]).contatti, 0);
+  const riquadro = (nome, valore, sotto) => `<div class="sc-card sc-breve"><small>${nome}</small><b>${valore}</b><span>${sotto}</span></div>`;
+  const quando = new Date(campagne.aggiornato).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return `${errore}${attive.length ? barra(segmenti('campagna', filtro, [['attive', `Attive (${attive.length})`], ['tutte', 'Tutte']], 'Quali campagne')) : '<p class="sc-nota sc-attesa">Nessuna campagna attiva: qui sotto quelle degli ultimi 90 giorni.</p>'}
+    <div class="sc-breve-riga sc-tre">
+      ${riquadro('Spesa', soldi(spesa), p === 'totale' ? 'da quando sono partite' : p === 'ultimi30' ? 'negli ultimi 30 giorni' : 'negli ultimi 7 giorni')}
+      ${riquadro('Clic sul link', L.num(clic), clic ? soldi(spesa / clic) + ' l\'uno' : 'nessuno nel periodo')}
+      ${riquadro('Contatti e messaggi', L.num(contatti), contatti ? soldi(spesa / contatti) + ' l\'uno' : 'nessuno misurato')}
+    </div>
+    ${viste.length ? tabellaAds(viste) + `<h3 class="sc-ris-titolo">Come migliorarle</h3>${viste.map(schedaCampagna).join('')}` : vuoto('Nessuna campagna negli ultimi 90 giorni.')}
+    ${attive.length ? '' : proposta()}
+    <p class="sc-nota">Lette il ${esc(quando)}. La Hub legge soltanto: modifiche e budget si fanno in Gestione inserzioni. I consigli sono regole di massima.</p>`;
 }
 
 // ── Disegno ────────────────────────────────────────────────────────────────
@@ -498,10 +685,11 @@ const VISTE = {
   calendario: ['Calendario', vistaCalendario],
   feed:       ['Feed', vistaFeed],
   risultati:  ['Risultati', vistaRisultati],
+  campagne:   ['Campagne', vistaCampagne],
 };
 
 function disegna() {
-  $('sc-tabs').innerHTML = Object.entries(VISTE).map(([id, [nome]]) =>
+  $('sc-tabs').innerHTML = Object.entries(VISTE).filter(([id]) => id !== 'campagne' || admin()).map(([id, [nome]]) =>
     `<button class="sc-tab ${ui.vista === id ? 'attivo' : ''}" data-act="vai" data-vista="${id}" aria-pressed="${ui.vista === id}">${nome}</button>`).join('');
   if (!ui.caricato) return;
   // Ridisegnando, i telefoni restano scorsi dov'erano.
@@ -780,6 +968,19 @@ const AZIONI = {
   },
   'copia-copione': () => prova(() => navigator.clipboard.writeText(L.copioneTesto(scheda.bozza)), 'Script copiato'),
   ordina: el => { ui.ordina = el.dataset.v; },
+  'canale-ris': el => { ui.canaleRis = el.dataset.v; ui.tutteRighe = false; },
+  campagna: el => { ui.campagna = el.dataset.v; ui.adsDentro = null; },
+  'ads-livello': el => { ui.adsLivello = el.dataset.v; if (el.dataset.v === 'campagne') ui.adsDentro = null; },
+  'ads-periodo': el => { ui.adsPeriodo = el.dataset.v; },
+  'ads-ordine': el => { ui.adsOrdine = el.dataset.v; },
+  'ads-dentro': el => {   // come in Gestione inserzioni: si scende di un livello
+    const campagna = ui.adsLivello === 'campagne';
+    ui.adsDentro = campagna ? { campagna: el.dataset.id } : { gruppo: el.dataset.id };
+    ui.adsLivello = campagna ? 'gruppi' : 'inserzioni';
+  },
+  'ads-tutto': () => { ui.adsDentro = null; },
+  periodo: el => { ui.periodo = el.dataset.v; ui.tutteRighe = false; },
+  'tutte-righe': () => { ui.tutteRighe = !ui.tutteRighe; },
   nuovo: () => { ui.parte = 'miei'; disegna(); apriScheda(null); },
   apri: el => { ui.scelto = null; apriScheda(el.dataset.id); },
   anteprima: el => {
@@ -834,7 +1035,7 @@ const AZIONI = {
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
-const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
 
 document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
@@ -989,7 +1190,7 @@ async function avvia() {
         if (ui.giro) disegnaGiro();
         caricato();
       },
-      (mappa, p, s) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; disegna(); },
+      (mappa, p, s, c) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; disegna(); },
       errore);
   } catch (e) { errore(e); }
 }

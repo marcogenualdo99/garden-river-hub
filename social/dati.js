@@ -4,8 +4,8 @@
 //
 // avvia(onContenuti, onCopertine, onErrore) · salva(id, campi) · crea(dati, id?)
 // elimina(id) · copertina(id, dataUrl) · importa(lista, immagini, profilo) → { contenuti, immagini }
-// onCopertine riceve (Map id → immagine, profilo, storico): gli ultimi due stanno
-// nei documenti social_copertine/_profilo e _storico (scritto dalla funzione).
+// onCopertine riceve (Map id → immagine, profilo, storico, campagne): gli ultimi tre
+// stanno nei documenti social_copertine/_profilo, _storico e _campagne.
 
 export const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname)
   && new URLSearchParams(location.search).has('demo');
@@ -15,7 +15,7 @@ export const nuovoId = () => 'c' + Date.now().toString(36) + Math.random().toStr
 async function memoria() {
   const contenuti = new Map();
   const copertine = new Map();
-  let profilo = null, storico = null;
+  let profilo = null, storico = null, campagne = null;
   let suC = () => {}, suI = () => {};
   const avvisa = () => suC([...contenuti].map(([id, d]) => ({ id, ...structuredClone(d) })));
   return {
@@ -31,19 +31,23 @@ async function memoria() {
           storico = json.storico || null;
         }
       } catch (e) { /* senza file la prova parte vuota */ }
-      avvisa(); suI(copertine, profilo, storico);
+      try {   // facoltativo: campagne inventate per provare la vista
+        const r = await fetch('_import/campagne-demo.json', { cache: 'no-store' });
+        if (r.ok) campagne = await r.json();
+      } catch (e) { /* senza file la vista resta vuota */ }
+      avvisa(); suI(copertine, profilo, storico, campagne);
     },
     async salva(id, campi) { contenuti.set(id, { ...contenuti.get(id), ...structuredClone(campi) }); avvisa(); },
     async crea(dati, id = nuovoId()) { contenuti.set(id, structuredClone(dati)); avvisa(); return id; },
     async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
-    async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico); avvisa(); },
+    async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico, campagne); avvisa(); },
     async caricaVideo(id, file, avanzamento) { avanzamento(100); return { video: URL.createObjectURL(file), nome: file.name }; },
     async importa(lista, immagini = [], nuovoProfilo) {
       const n = { contenuti: 0, immagini: 0 };
       lista.forEach(({ id, ...d }) => { if (!contenuti.has(id)) { contenuti.set(id, d); n.contenuti++; } });
       immagini.forEach(([id, img]) => { if (!copertine.has(id)) { copertine.set(id, img); n.immagini++; } });
       profilo ||= nuovoProfilo || null;
-      suI(copertine, profilo, storico); avvisa(); return n;
+      suI(copertine, profilo, storico, campagne); avvisa(); return n;
     },
   };
 }
@@ -75,7 +79,8 @@ async function firestore() {
         s => onCopertine(
           new Map(s.docs.filter(d => !d.id.startsWith('_')).map(d => [d.id, d.data().img])),
           s.docs.find(d => d.id === '_profilo')?.data(),
-          s.docs.find(d => d.id === '_storico')?.data()), onErrore);
+          s.docs.find(d => d.id === '_storico')?.data(),
+          s.docs.find(d => d.id === '_campagne')?.data()), onErrore);
     },
     salva: (id, campi) => fs.updateDoc(rif(id), campi),
     async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },

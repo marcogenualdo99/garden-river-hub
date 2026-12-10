@@ -308,3 +308,168 @@ export function perProgrammare(c, adesso = Date.now()) {
   if (p.some(x => /\[[^\]]*\]/.test(testoPer(c, x)))) out.push('le parti tra parentesi quadre da completare');
   return out;
 }
+
+// ── Risultati: numeri per canale, periodo e serie ──────────────────────────
+// Per ogni canale solo le colonne che il canale fornisce davvero. "qualita" =
+// colonne che decidono cosa ha funzionato (non le sole visualizzazioni).
+export const CANALI_RIS = {
+  instagram: { cosa: 'reel', qualita: ['salvataggi', 'condivisioni'], colonne: [
+    ['views', 'Visualizzazioni', 0], ['salvataggi', 'Salvataggi ogni 1.000', 1], ['condivisioni', 'Condivisioni ogni 1.000', 2]] },
+  tiktok: { cosa: 'video', qualita: ['reazioni', 'condivisioni'], colonne: [
+    ['views', 'Visualizzazioni', 0], ['reazioni', 'Mi piace ogni 1.000', 1], ['condivisioni', 'Condivisioni ogni 1.000', 2]] },
+  facebook: { cosa: 'post', qualita: ['reazioni', 'condivisioni'], colonne: [
+    ['reazioni', 'Reazioni', 0], ['commenti', 'Commenti', 0], ['condivisioni', 'Condivisioni', 0]] },
+};
+
+export function numeriDi(c, canale) {
+  if (canale === 'instagram') return indici(c);
+  const m = (canale === 'tiktok' ? c.metricheTk : c.metricheFb) || {};
+  const o = x => Number.isFinite(x) ? x : NaN;
+  if (canale === 'tiktok') {
+    return m.views > 0 ? { views: m.views, reazioni: o(m.likes) * 1000 / m.views, condivisioni: o(m.shares) * 1000 / m.views } : null;
+  }
+  return Object.keys(m).length ? { reazioni: o(m.likes), commenti: o(m.comments), condivisioni: o(m.shares) } : null;
+}
+
+// Il pilastro scritto nella scheda; per i contenuti importati si deduce dal testo.
+const SERIE = [
+  ['Alloggi', /\bep\.\s*\d+\s*\|\s*(?!.*marche)|casa mobile|villino|super titania|riviera|lavori in corso|alloggi/],
+  ['Territorio', /dove andare nelle marche|loreto|ancona|ascoli|campofilone|acquaviva|borgo|colline delle marche/],
+  ['Prenotazioni e offerte', /prenot|promo|offert|€|preventivo|last minute/],
+  ['Persone del Garden River', /domand|abbiamo chiesto|abbiamo fatto qualche domanda|microfono|parole più belle|il nostro staff/],
+  ['Momenti in famiglia', /bambin|famigli|piccol|piscina|animazione|compleanno|spiaggia|cane/],
+];
+export function serieDi(c) {
+  if (c.pilastro) return c.pilastro;
+  const t = `${c.titolo || ''} ${c.didascalia || ''}`.toLowerCase();
+  return (SERIE.find(([, re]) => re.test(t)) || ['Altro'])[0];
+}
+
+// periodo: 'tutto' | '90' (ultimi 90 giorni) | 'estate' (ultima estate con contenuti)
+export function nelPeriodo(lista, periodo, oggiIso) {
+  if (periodo === '90') {
+    const da = piuGiorni(oggiIso, -90);
+    return lista.filter(c => c.data >= da);
+  }
+  if (periodo === 'estate') {
+    const estive = lista.filter(c => /^\d{4}-0[6-9]-/.test(c.data || '') && c.data.slice(5) <= '09-15');
+    const anno = estive.map(c => c.data.slice(0, 4)).sort().at(-1);
+    return estive.filter(c => c.data.startsWith(anno));
+  }
+  return lista;
+}
+
+export function riepilogo(contenuti, canale, periodo, oggiIso) {
+  const conf = CANALI_RIS[canale];
+  const tutti = contenuti.filter(c => c.stato === 'pubblicato' && numeriDi(c, canale));
+  const righe = nelPeriodo(tutti, periodo, oggiIso).map(c => ({ c, n: numeriDi(c, canale) }));
+  const mediane = Object.fromEntries(conf.colonne.map(([k]) => [k, mediana(righe.map(r => r.n[k]))]));
+  // forza: quante volte il solito nelle colonne di qualita' (un valore anomalo conta al massimo 10)
+  righe.forEach(r => {
+    const v = conf.qualita.map(k => mediane[k] > 0 ? Math.min(10, r.n[k] / mediane[k]) : NaN).filter(Number.isFinite);
+    r.forza = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+  });
+  const gruppi = new Map();
+  righe.forEach(r => { const s = serieDi(r.c); gruppi.set(s, [...(gruppi.get(s) || []), r]); });
+  const prima = conf.colonne[0][0];
+  const serie = [...gruppi].map(([nome, g]) => ({
+    nome, quanti: g.length, forza: mediana(g.map(r => r.forza)) || 0, solito: mediana(g.map(r => r.n[prima])),
+  })).sort((a, b) => b.forza - a.forza);
+  // Un consiglio solo con almeno tre contenuti della stessa serie.
+  const solide = serie.filter(s => s.quanti >= 3 && s.nome !== 'Altro');
+  const punta = solide[0]?.forza >= 1.1 ? solide[0] : null;
+  const meno = solide.length > 1 && solide.at(-1).forza <= .9 ? solide.at(-1) : null;
+  const migliore = [...righe].sort((a, b) => b.forza - a.forza || (b.n[prima] || 0) - (a.n[prima] || 0))[0] || null;
+  // Tre esempi per categoria, senza ripetizioni. Chi è uscito da meno di una
+  // settimana non si boccia: i numeri stanno ancora salendo.
+  const dalMigliore = [...righe].sort((a, b) => b.forza - a.forza || (b.n[prima] || 0) - (a.n[prima] || 0));
+  const daPunta = punta ? dalMigliore.filter(r => serieDi(r.c) === punta.nome).slice(0, 3) : [];
+  const bene = dalMigliore.filter(r => r.forza > 1 && (!punta || serieDi(r.c) !== punta.nome)).slice(0, 3);
+  const limite = piuGiorni(oggiIso, -7);
+  const male = [...dalMigliore].reverse().filter(r => r.forza < .8 && r.c.data && r.c.data <= limite && !daPunta.includes(r)).slice(0, 3);
+  return { righe, mediane, serie, punta, meno, migliore, esempi: { punta: daPunta, bene, male } };
+}
+
+// ── Campagne pubblicitarie: indici e consigli ──────────────────────────────
+// I consigli sono regole di massima sui numeri letti, non promesse di risultato.
+export const OBIETTIVI = {
+  OUTCOME_LEADS: 'Contatti', OUTCOME_TRAFFIC: 'Traffico', OUTCOME_SALES: 'Vendite',
+  OUTCOME_AWARENESS: 'Notorietà', OUTCOME_ENGAGEMENT: 'Interazioni', OUTCOME_APP_PROMOTION: 'App',
+  LINK_CLICKS: 'Traffico', LEAD_GENERATION: 'Contatti', POST_ENGAGEMENT: 'Interazioni',
+  REACH: 'Copertura', BRAND_AWARENESS: 'Notorietà', VIDEO_VIEWS: 'Visualizzazioni video', MESSAGES: 'Messaggi',
+};
+export const indiciAds = n => ({
+  ctr: n.impressioni ? n.clic * 100 / n.impressioni : NaN,
+  cpc: n.clic ? n.spesa / n.clic : NaN,
+  cpm: n.impressioni ? n.spesa * 1000 / n.impressioni : NaN,
+  contatti: (n.contatti || 0) + (n.messaggi || 0),
+  perContatto: (n.contatti || 0) + (n.messaggi || 0) ? n.spesa / ((n.contatti || 0) + (n.messaggi || 0)) : NaN,
+});
+
+// Il gruppo (posizione o fascia d'età) che pesa almeno il 15% della spesa e
+// paga ogni clic almeno il doppio della media.
+function caro(righe, cpcMedio, spesa) {
+  return (righe || []).filter(r => r.spesa >= spesa * .15 && (r.clic ? r.spesa / r.clic : Infinity) >= cpcMedio * 2)
+    .sort((a, b) => b.spesa - a.spesa)[0];
+}
+
+export function consigliCampagna(c) {
+  const out = [];
+  const t = c.totale, i = indiciAds(t);
+  const dici = (titolo, perche) => out.push({ titolo, perche });
+  const vuoleClic = ['Traffico', 'Contatti', 'Vendite'].includes(OBIETTIVI[c.obiettivo]);
+  if (t.impressioni < 1000) {
+    dici('Aspetta prima di cambiare', 'Con meno di 1.000 visualizzazioni i numeri non dicono ancora niente.');
+    return out;
+  }
+  if (!vuoleClic) {
+    dici('Per le richieste cambia obiettivo', `Questa campagna cerca ${(OBIETTIVI[c.obiettivo] || 'visualizzazioni').toLowerCase()}, non richieste. Per vendere l'estate usa «Contatti» o «Traffico».`);
+  } else if (i.ctr < .8) {
+    dici('Cambia immagine o inizio del video', `Clicca il ${num(i.ctr, 2)}% di chi la vede: sotto lo 0,8% di solito è la creatività che non ferma.`);
+  }
+  const freq = c.ultimi7?.frequenza >= 3 ? c.ultimi7.frequenza : t.frequenza >= 4 ? t.frequenza : 0;
+  if (freq) dici('Le stesse persone la vedono troppo', `In media ${num(freq, 1)} volte a testa: allarga il pubblico o metti un video nuovo.`);
+  const provate = (c.gruppi || []).flatMap(g => g.inserzioni || []).map(a => ({ nome: a.nome, ...a.totale })).filter(a => a.impressioni >= 1000 && a.clic >= 5).sort((a, b) => a.spesa / a.clic - b.spesa / b.clic);
+  if (provate.length > 1) {
+    const bene = provate[0], male = provate.at(-1);
+    if (male.spesa / male.clic >= bene.spesa / bene.clic * 1.8) {
+      dici(`Spegni «${male.nome}»`, `Ogni clic costa ${num(male.spesa / male.clic, 2)} € contro ${num(bene.spesa / bene.clic, 2)} € di «${bene.nome}».`);
+    }
+  }
+  if (vuoleClic && i.cpc > 0) {
+    const pos = caro(c.posizioni, i.cpc, t.spesa);
+    if (pos) dici(`Riduci la posizione «${pos.nome}»`, `Prende ${num(pos.spesa, 0)} € e ogni clic costa almeno il doppio della media (${num(i.cpc, 2)} €).`);
+    const eta = caro(c.eta, i.cpc, t.spesa);
+    if (eta) dici(`Rivedi la fascia ${eta.nome} anni`, `Prende ${num(eta.spesa, 0)} € e ogni clic costa almeno il doppio della media.`);
+  }
+  if (OBIETTIVI[c.obiettivo] === 'Contatti' && !i.contatti && t.clic >= 50) {
+    dici('Controlla il modulo', `${num(t.clic)} clic e nessun contatto: prova il modulo o la pagina dal telefono.`);
+  }
+  return out;
+}
+
+// Cosa conta come "risultato", secondo l'obiettivo della campagna.
+export function risultatoDi(n, obiettivo) {
+  const o = OBIETTIVI[obiettivo];
+  const [nome, quanti] = o === 'Contatti' || o === 'Vendite' ? ['contatti', (n.contatti || 0) + (n.messaggi || 0)]
+    : o === 'Messaggi' ? ['conversazioni', n.messaggi]
+    : o === 'Notorietà' || o === 'Copertura' ? ['persone raggiunte', n.copertura]
+    : o === 'Interazioni' ? ['interazioni', n.interazioni]
+    : ['clic sul link', n.clic];
+  const perMille = nome === 'persone raggiunte';
+  return { nome, quanti: quanti || 0, costo: quanti ? n.spesa * (perMille ? 1000 : 1) / quanti : NaN, perMille };
+}
+
+// Come rende un'inserzione rispetto alla sua campagna, sul costo di un risultato
+// (o di un clic, se i risultati sono troppo pochi per confrontarli).
+export function votoInserzione(n, campagna, obiettivo) {
+  if (!n.impressioni || n.impressioni < 1000) return { voto: 'pochi', testo: 'Pochi dati' };
+  let a = risultatoDi(n, obiettivo), b = risultatoDi(campagna, obiettivo);
+  if (!(a.quanti >= 3 && b.quanti >= 6)) {
+    a = { costo: n.clic ? n.spesa / n.clic : Infinity };
+    b = { costo: campagna.clic ? campagna.spesa / campagna.clic : NaN };
+  }
+  if (!(b.costo > 0)) return { voto: 'pochi', testo: 'Pochi dati' };
+  const r = a.costo / b.costo;
+  return r <= .8 ? { voto: 'bene', testo: 'Rende bene' } : r >= 1.3 ? { voto: 'male', testo: 'Costa troppo' } : { voto: 'media', testo: 'Nella media' };
+}

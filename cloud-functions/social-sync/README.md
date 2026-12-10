@@ -97,3 +97,12 @@ Un amministratore carica il video nella scheda (passo *Pubblica*) e preme
 Se la funzione non riesce, la scheda mostra il motivo e **non ritenta**: prima di
 riprogrammare controlla sul social che il video non sia uscito. Oltre 3 ore di
 ritardo non pubblica. I video caricati restano in Storage (`social_video/`).
+
+## Campagne pubblicitarie (sola lettura)
+
+A ogni aggiornamento la funzione legge le campagne con `ads_read` e scrive
+`social_copertine/_campagne` (vista **Campagne** della Hub, solo amministratori).
+Serve assegnare l'account pubblicitario all'utente di sistema `hub-social` con il
+solo permesso **Visualizza rendimento**. Non crea, non modifica e non spende.
+Se la lettura fallisce resta l'ultimo dato buono, con l'errore in evidenza e nei
+log la riga `Campagne non lette: ...`.

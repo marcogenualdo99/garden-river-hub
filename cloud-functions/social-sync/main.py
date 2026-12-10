@@ -695,6 +695,171 @@ def aggiorna_meta(db, token, adesso):
     return conti
 
 
+# ── Campagne pubblicitarie: sola lettura (permesso ads_read) ────────────────
+# Non crea, non modifica e non spende: legge e scrive un riepilogo in
+# social_copertine/_campagne, che la Hub mostra nella vista Campagne.
+CAMPI_ADS = 'campaign_id,adset_id,ad_id,spend,impressions,reach,frequency,inline_link_clicks,actions'
+MESSAGGI = 'onsite_conversion.messaging_conversation_started_7d'
+PERIODI = (('totale', 'maximum'), ('ultimi30', 'last_30d'), ('ultimi7', 'last_7d'))
+STATI_ADS = {'ACTIVE': 'attiva', 'PAUSED': 'in pausa', 'CAMPAIGN_PAUSED': 'in pausa', 'ADSET_PAUSED': 'in pausa',
+             'PENDING_REVIEW': 'in revisione', 'DISAPPROVED': 'rifiutata', 'WITH_ISSUES': 'con problemi'}
+MAX_INSERZIONI = 100   # in tutto: il riepilogo sta in un solo documento Firestore
+
+
+def tutte_le_pagine(percorso, token, **parametri):
+    righe = []
+    for _ in range(10):
+        r = graph(percorso, token, limit=200, **parametri)
+        righe += r.get('data') or []
+        paging = r.get('paging') or {}
+        dopo = (paging.get('cursors') or {}).get('after')
+        if not paging.get('next') or not dopo:
+            break
+        parametri['after'] = dopo
+    return righe
+
+
+def numeri_ads(r):
+    n = lambda x: float(x or 0)
+    azioni = {a.get('action_type'): n(a.get('value')) for a in r.get('actions') or []}
+    return {'spesa': round(n(r.get('spend')), 2), 'impressioni': int(n(r.get('impressions'))),
+            'copertura': int(n(r.get('reach'))), 'frequenza': round(n(r.get('frequency')), 2),
+            'clic': int(n(r.get('inline_link_clicks'))), 'contatti': int(azioni.get('lead', 0)),
+            'messaggi': int(azioni.get(MESSAGGI, 0)), 'interazioni': int(azioni.get('post_engagement', 0))}
+
+
+def euro(centesimi):
+    return round(int(centesimi) / 100, 2) if str(centesimi or '').isdigit() else 0
+
+
+def quando_ms(istante):
+    return int(datetime.strptime(istante, '%Y-%m-%dT%H:%M:%S%z').timestamp() * 1000)
+
+
+def stato_campagna(c, adesso):
+    fine = c.get('stop_time') or c.get('end_time')
+    if fine and quando_ms(fine) < adesso:
+        return 'conclusa'
+    return STATI_ADS.get(c.get('effective_status'), 'in pausa')
+
+
+def pubblico(targeting):
+    """Riassunto leggibile di eta', sesso e luoghi di un gruppo di inserzioni."""
+    t = targeting or {}
+    parti = []
+    if t.get('age_min'):
+        parti.append(f"{t['age_min']}-{t.get('age_max', 65)} anni")
+    if t.get('genders') in ([1], [2]):
+        parti.append('uomini' if t['genders'] == [1] else 'donne')
+    geo = t.get('geo_locations') or {}
+    luoghi = [x.get('name') for chiave in ('cities', 'regions') for x in geo.get(chiave) or []] + (geo.get('countries') or [])
+    if luoghi:
+        parti.append(', '.join(x for x in luoghi[:6] if x) + (f' e altri {len(luoghi) - 6}' if len(luoghi) > 6 else ''))
+    return ' · '.join(parti)
+
+
+def leggi_account(act, token, adesso, scarica):
+    campagne = tutte_le_pagine(f'{act}/campaigns', token,
+                               fields='id,name,objective,effective_status,daily_budget,lifetime_budget,start_time,stop_time')
+    recenti = {r['campaign_id'] for r in tutte_le_pagine(f'{act}/insights', token, level='campaign',
+                                                           date_preset='last_90d', fields='campaign_id,spend')}
+    scelte = {c['id']: c for c in campagne
+              if c['id'] in recenti or stato_campagna(c, adesso) == 'attiva'}
+    if not scelte:
+        return []
+    filtro = json.dumps([{'field': 'campaign.id', 'operator': 'IN', 'value': list(scelte)}])
+
+    def insights(livello, periodo, **altro):
+        return tutte_le_pagine(f'{act}/insights', token, level=livello, date_preset=periodo,
+                               fields=CAMPI_ADS, filtering=filtro, **altro)
+
+    # Numeri di ogni livello nei tre periodi: {id: {totale, ultimi30, ultimi7}}.
+    numeri = {}
+    for livello, campo in (('campaign', 'campaign_id'), ('adset', 'adset_id'), ('ad', 'ad_id')):
+        for nome, periodo in PERIODI:
+            for r in insights(livello, periodo):
+                numeri.setdefault(r[campo], {})[nome] = numeri_ads(r)
+
+    def con_numeri(ident, dati):
+        n = numeri.get(ident, {})
+        return {**dati, **{nome: n.get(nome) or numeri_ads({}) for nome, _ in PERIODI}}
+
+    gruppi = tutte_le_pagine(f'{act}/adsets', token, filtering=filtro,
+                             fields='id,name,campaign_id,effective_status,daily_budget,lifetime_budget,end_time,optimization_goal,targeting')
+    inserzioni = tutte_le_pagine(f'{act}/ads', token, filtering=filtro, fields=(
+        'id,name,adset_id,effective_status,preview_shareable_link,'
+        'creative.thumbnail_width(192).thumbnail_height(192){thumbnail_url,object_type,body,title}'))
+    # Prima quelle che hanno speso di piu': se sono troppe si perdono le irrilevanti.
+    inserzioni.sort(key=lambda a: -numeri.get(a['id'], {}).get('totale', {}).get('spesa', 0))
+
+    per_gruppo = {}
+    for a in inserzioni[:MAX_INSERZIONI]:
+        creativa = a.get('creative') or {}
+        try:
+            anteprima = scarica(creativa.get('thumbnail_url'), 96)
+        except Exception as e:
+            print(f"Miniatura dell'inserzione {a['id']} non scaricata: {type(e).__name__}")
+            anteprima = None
+        per_gruppo.setdefault(a.get('adset_id'), []).append(con_numeri(a['id'], {
+            'id': a['id'], 'nome': a.get('name') or 'Inserzione', 'stato': STATI_ADS.get(a.get('effective_status'), 'in pausa'),
+            'anteprima': anteprima or '', 'link': a.get('preview_shareable_link') or '',
+            'video': creativa.get('object_type') == 'VIDEO',
+            'testo': stringa(creativa.get('body') or creativa.get('title'), 300)}))
+
+    def dei_gruppi(cid):
+        lista = [con_numeri(g['id'], {
+            'id': g['id'], 'nome': g.get('name') or 'Gruppo', 'stato': stato_campagna(g, adesso),
+            'budgetGiorno': euro(g.get('daily_budget')), 'budgetTotale': euro(g.get('lifetime_budget')),
+            'pubblico': pubblico(g.get('targeting')), 'inserzioni': per_gruppo.get(g['id'], [])})
+            for g in gruppi if g.get('campaign_id') == cid]
+        # Fuori i gruppi mai partiti e non attivi.
+        return sorted((g for g in lista if g['totale']['impressioni'] or g['stato'] == 'attiva'),
+                      key=lambda g: -g['totale']['spesa'])
+
+    def per_campagna(righe, nome):
+        out = {}
+        for r in righe:
+            out.setdefault(r['campaign_id'], []).append({'nome': nome(r), **numeri_ads(r)})
+        return out
+
+    posizioni = per_campagna(insights('campaign', 'maximum', breakdowns='publisher_platform,platform_position'),
+                             lambda r: f"{r.get('publisher_platform', '')} {r.get('platform_position', '')}".replace('_', ' ').strip())
+    eta = per_campagna(insights('campaign', 'maximum', breakdowns='age'), lambda r: r.get('age') or '?')
+
+    out = []
+    for cid, c in scelte.items():
+        suoi = dei_gruppi(cid)
+        # Il budget sta sulla campagna oppure sui gruppi di inserzioni attivi.
+        sui_gruppi = round(sum(g['budgetGiorno'] for g in suoi if g['stato'] == 'attiva'), 2)
+        out.append(con_numeri(cid, {
+            'id': cid, 'nome': c.get('name') or 'Campagna', 'obiettivo': c.get('objective') or '',
+            'stato': stato_campagna(c, adesso), 'dal': (c.get('start_time') or '')[:10], 'al': (c.get('stop_time') or '')[:10],
+            'budgetGiorno': euro(c.get('daily_budget')) or sui_gruppi, 'budgetTotale': euro(c.get('lifetime_budget')),
+            'gruppi': suoi,
+            'posizioni': sorted(posizioni.get(cid, []), key=lambda x: -x['spesa'])[:12],
+            'eta': sorted(eta.get(cid, []), key=lambda x: x['nome'])}))
+    return out
+
+
+def aggiorna_campagne(db, token, adesso):
+    rif = db.collection('social_copertine').document('_campagne')
+    try:
+        conti = graph('me/adaccounts', token, fields='id,name,currency', limit=25).get('data') or []
+        if not conti:
+            raise RuntimeError('nessun account pubblicitario assegnato all\'utente di sistema')
+        campagne = []
+        for a in conti:
+            campagne += leggi_account(a['id'], token, adesso, immagine)
+    except Exception as e:
+        print(f'Campagne non lette: {e}')
+        # merge: resta l'ultima lettura buona, con l'avviso.
+        rif.set({'errore': str(e)[:300], 'tentato': adesso}, merge=True)
+        return 'errore'
+    campagne.sort(key=lambda c: (c['stato'] != 'attiva', -c['totale']['spesa']))
+    rif.set({'aggiornato': adesso, 'valuta': conti[0].get('currency') or 'EUR', 'campagne': campagne[:20]})
+    return len(campagne)
+
+
 def esegui(db, token, cartella):
     adesso = int(datetime.now(timezone.utc).timestamp() * 1000)
     conti, errori = {}, []
@@ -727,6 +892,8 @@ def esegui(db, token, cartella):
         prova('Meta', lambda: conti.update(aggiorna_meta(db, token, adesso)))
     # Dopo Instagram: i video usciti anche li' si uniscono invece di raddoppiare.
     prova('TikTok', tiktok)
+    if token:
+        prova('campagne', lambda: conti.__setitem__('campagne', aggiorna_campagne(db, token, adesso)))
     return conti, errori
 
 
