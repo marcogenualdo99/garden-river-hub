@@ -719,13 +719,28 @@ def tutte_le_pagine(percorso, token, **parametri):
     return righe
 
 
+def esito_meta(r):
+    """La colonna "Risultati" di Gestione inserzioni, se Meta la restituisce:
+    {'tipo': indicatore, 'quanti': n}. None se per questa riga non c'e'."""
+    for x in r.get('results') or []:
+        tipo = x.get('indicator')
+        if tipo:
+            valori = x.get('values') or []
+            return {'tipo': tipo, 'quanti': int(float(valori[0].get('value') or 0)) if valori else 0}
+    return None
+
+
 def numeri_ads(r):
     n = lambda x: float(x or 0)
     azioni = {a.get('action_type'): n(a.get('value')) for a in r.get('actions') or []}
     return {'spesa': round(n(r.get('spend')), 2), 'impressioni': int(n(r.get('impressions'))),
             'copertura': int(n(r.get('reach'))), 'frequenza': round(n(r.get('frequency')), 2),
             'clic': int(n(r.get('inline_link_clicks'))), 'contatti': int(azioni.get('lead', 0)),
-            'messaggi': int(azioni.get(MESSAGGI, 0)), 'interazioni': int(azioni.get('post_engagement', 0))}
+            'messaggi': int(azioni.get(MESSAGGI, 0)), 'interazioni': int(azioni.get('post_engagement', 0)),
+            # Da dove arrivano i contatti: moduli di Meta o eventi del sito (pixel).
+            'moduli': int(azioni.get('onsite_conversion.lead_grouped', 0)),
+            'sito': int(azioni.get('offsite_conversion.fb_pixel_lead', 0)),
+            **({'esito': esito_meta(r)} if esito_meta(r) else {})}
 
 
 def euro(centesimi):
@@ -769,9 +784,20 @@ def leggi_account(act, token, adesso, scarica):
         return []
     filtro = json.dumps([{'field': 'campaign.id', 'operator': 'IN', 'value': list(scelte)}])
 
+    con_risultati = [True]
+
     def insights(livello, periodo, **altro):
-        return tutte_le_pagine(f'{act}/insights', token, level=livello, date_preset=periodo,
-                               fields=CAMPI_ADS, filtering=filtro, **altro)
+        # Stessa attribuzione di Gestione inserzioni, cosi' i numeri coincidono.
+        def leggi(campi):
+            return tutte_le_pagine(f'{act}/insights', token, level=livello, date_preset=periodo, fields=campi,
+                                   filtering=filtro, use_unified_attribution_setting='true', **altro)
+        if con_risultati[0] and 'breakdowns' not in altro:
+            try:
+                return leggi(CAMPI_ADS + ',results')
+            except RuntimeError as e:
+                print(f'Risultati di Meta non disponibili: {e}')
+                con_risultati[0] = False
+        return leggi(CAMPI_ADS)
 
     # Numeri di ogni livello nei tre periodi: {id: {totale, ultimi30, ultimi7}}.
     numeri = {}

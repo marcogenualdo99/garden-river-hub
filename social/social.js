@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=23';
-import * as S from './scheda.js?v=23';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=23';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=23';
+import * as L from './logica.js?v=24';
+import * as S from './scheda.js?v=24';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=24';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=24';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -677,11 +677,13 @@ function vistaCampagne() {
   const viste = filtro === 'attive' ? attive : lista;
   const spesa = viste.reduce((a, c) => a + c[p].spesa, 0);
   const clic = viste.reduce((a, c) => a + c[p].clic, 0);
-  const contatti = viste.reduce((a, c) => a + L.indiciAds(c[p]).contatti, 0);
+  const somma = (lista, k) => lista.reduce((a, c) => a + (c[p][k] || 0), 0);
+  const contatti = somma(viste, 'contatti'), messaggi = somma(viste, 'messaggi');
+  const origine = [['moduli', 'dai moduli Meta'], ['sito', 'dal sito']].map(([k, t]) => [somma(viste, k), t]).filter(([n]) => n)
+    .map(([n, t]) => `${L.num(n)} ${t}`).join(' · ');
   // Il costo di un contatto si calcola solo sulle campagne che cercano contatti.
-  const perContatti = viste.filter(c => ['Contatti', 'Vendite', 'Messaggi'].includes(L.OBIETTIVI[c.obiettivo]));
-  const spesaContatti = perContatti.reduce((a, c) => a + c[p].spesa, 0);
-  const loro = perContatti.reduce((a, c) => a + L.indiciAds(c[p]).contatti, 0);
+  const perContatti = viste.filter(c => ['Contatti', 'Vendite'].includes(L.OBIETTIVI[c.obiettivo]));
+  const spesaContatti = somma(perContatti, 'spesa'), loro = somma(perContatti, 'contatti');
   const riquadro = (nome, valore, sotto) => `<div class="sc-card sc-breve"><small>${nome}</small><b>${valore}</b><span>${sotto}</span></div>`;
   const quando = new Date(campagne.aggiornato).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const periodo = periodoAds(viste);
@@ -692,7 +694,7 @@ function vistaCampagne() {
     <p class="sc-periodo"><strong>${periodo.titolo}</strong> ${esc(periodo.date)} · ${spese} ${spese === 1 ? 'campagna ha speso' : 'campagne hanno speso'}</p>
     <div class="sc-breve-riga sc-tre">
       ${riquadro('Spesa nel periodo', soldi(spesa), viste.length === 1 ? '1 campagna' : `${viste.length} campagne mostrate`)}
-      ${riquadro('Contatti e messaggi', L.num(contatti), loro ? soldi(spesaContatti / loro) + ' l\'uno, nelle campagne per contatti' : 'nessuno nel periodo')}
+      ${riquadro('Contatti secondo Meta', L.num(contatti), [origine, loro && soldi(spesaContatti / loro) + ' l\'uno', messaggi && L.num(messaggi) + ' conversazioni a parte'].filter(Boolean).join(' · ') || 'nessuno nel periodo')}
       ${riquadro('Clic sul link', L.num(clic), clic ? soldi(spesa / clic) + ' l\'uno' : 'nessuno nel periodo')}
     </div>
     ${viste.length ? tabellaAds(viste) + `<h3 class="sc-ris-titolo">Come migliorarle</h3>${viste.map(schedaCampagna).join('')}` : vuoto('Nessuna campagna negli ultimi 90 giorni.')}

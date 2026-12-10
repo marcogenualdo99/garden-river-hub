@@ -449,7 +449,24 @@ export function consigliCampagna(c) {
 }
 
 // Cosa conta come "risultato", secondo l'obiettivo della campagna.
+// Il nome dell'evento che Meta conta nella colonna "Risultati".
+export function nomeEsito(tipo) {
+  const t = String(tipo || '');
+  if (t.includes('fb_pixel_lead')) return 'contatti dal sito';
+  if (t.includes('lead_grouped')) return 'contatti dai moduli';
+  if (t.includes('messaging')) return 'conversazioni';
+  if (t.includes('link_click')) return 'clic sul link';
+  if (t.includes('landing_page_view')) return 'visite alla pagina';
+  if (t.includes('reach')) return 'persone raggiunte';
+  if (/(^|[.:])lead$/.test(t)) return 'contatti';
+  return t.split(/[.:]/).pop().replace(/_/g, ' ');
+}
+
 export function risultatoDi(n, obiettivo) {
+  if (n.esito) {   // il numero di Gestione inserzioni, tale e quale
+    const nome = nomeEsito(n.esito.tipo), perMille = nome === 'persone raggiunte';
+    return { nome, quanti: n.esito.quanti, costo: n.esito.quanti ? n.spesa * (perMille ? 1000 : 1) / n.esito.quanti : NaN, perMille };
+  }
   const o = OBIETTIVI[obiettivo];
   const [nome, quanti] = o === 'Contatti' || o === 'Vendite' ? ['contatti', (n.contatti || 0) + (n.messaggi || 0)]
     : o === 'Messaggi' ? ['conversazioni', n.messaggi]
