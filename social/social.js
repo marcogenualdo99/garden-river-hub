@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=17';
-import * as S from './scheda.js?v=17';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=17';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=17';
+import * as L from './logica.js?v=18';
+import * as S from './scheda.js?v=18';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=18';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=18';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -454,7 +454,7 @@ function partenze() {
   const { lista, mediana } = L.partenze(contenuti);
   if (!lista.length) return '';
   return `<section class="sc-card sc-andamento">
-    <h3>Come partono i tuoi reel</h3>
+    <h3>Come partono i tuoi reel su Instagram</h3>
     ${lista.map(({ c, views, inCorso }) => `<div class="sc-partenza">
       <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(c))}</strong><small>${esc(L.dataBreve(c.data))}</small></span></button>
       <div class="sc-numero"><small>${inCorso ? 'Finora' : 'Prime 24 ore'}</small><b>${L.num(views)}</b>
@@ -470,7 +470,7 @@ function vistaRisultati() {
   const lista = contenuti.filter(c => c.stato === 'pubblicato' && L.indici(c))
     .sort((a, b) => (L.indici(b)[ui.ordina] || 0) - (L.indici(a)[ui.ordina] || 0))
     .slice(0, 30);
-  return `${funziona(med)}${andamento()}${partenze()}<h3>Tutti i tuoi reel</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
+  return `<p class="sc-fonte">I numeri di questa pagina sono di <strong>Instagram</strong>. TikTok e Facebook si vedono nel Feed.</p>${funziona(med)}${andamento()}${partenze()}<h3>Tutti i tuoi reel su Instagram</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
       `<span class="sc-nota">Instagram, ${med.quanti} reel. × = quante volte la mediana.</span>`)}
     <div class="sc-card sc-tabella">
       <div class="sc-risultato sc-risultato-testa">

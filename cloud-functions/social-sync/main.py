@@ -541,6 +541,43 @@ def sincronizza_post(db, posts, numeri_di, scarica, adesso):
     return contenuti, conti
 
 
+COPERTINE_PER_GIRO = 25
+
+
+def copertine_mancanti(db, contenuti, token, scarica):
+    """Copertine dei post piu' vecchi degli ultimi QUANTI (importati senza immagine).
+    Poche a giro: in qualche ora si completano tutte, poi non chiede piu' nulla."""
+    presenti = {d.id for d in db.collection('social_copertine').stream()}
+    mancano = {shortcode_di(c.get('permalink')): cid for cid, c in contenuti.items()
+               if cid not in presenti and shortcode_di(c.get('permalink'))}
+    n, dopo = 0, None
+    for _ in range(5):   # al massimo 500 post indietro
+        if not mancano or n >= COPERTINE_PER_GIRO:
+            break
+        parametri = {'limit': 100, 'fields': 'shortcode,media_type,thumbnail_url,media_url'}
+        if dopo:
+            parametri['after'] = dopo
+        pagina = graph(f'{IG_USER_ID}/media', token, **parametri)
+        for p in pagina.get('data') or []:
+            cid = mancano.pop(p.get('shortcode'), None)
+            if not cid or n >= COPERTINE_PER_GIRO:
+                continue
+            url = p.get('thumbnail_url') if p.get('media_type') == 'VIDEO' else p.get('media_url') or p.get('thumbnail_url')
+            try:
+                img = scarica(url, 480)
+            except Exception as e:
+                print(f"Copertina {p.get('shortcode')} non scaricata: {type(e).__name__}")
+                continue
+            if img:
+                db.collection('social_copertine').document(cid).set({'img': img})
+                n += 1
+        paging = pagina.get('paging') or {}
+        dopo = (paging.get('cursors') or {}).get('after') if paging.get('next') else None
+        if not dopo:
+            break
+    return n
+
+
 def sincronizza_facebook(db, contenuti, posts_fb):
     """Segna su quali contenuti c'e' anche il post di Facebook, con i suoi numeri."""
     n = 0
@@ -630,6 +667,10 @@ def aggiorna_meta(db, token, adesso):
 
     contenuti, conti = sincronizza_post(db, posts, numeri_di, immagine, adesso)
     conti['partenze'] = segna_partenze(db, contenuti, posts, adesso)
+    try:
+        conti['copertine'] += copertine_mancanti(db, contenuti, token, immagine)
+    except Exception as e:
+        print(f'Copertine vecchie non recuperate: {e}')
 
     profilo = {'aggiornato': adesso, 'instagram': profilo_instagram(token, immagine)}
     try:
