@@ -1,0 +1,79 @@
+# Aggiornamento automatico della sezione Social
+
+Ogni 3 ore la funzione:
+
+| Cosa | Da dove | Quanto è fresco | Cosa serve |
+|---|---|---|---|
+| Piano del lunedì (proposte e banca) | file nella cartella Drive | ogni lunedì | passo A |
+| TikTok: follower e numeri dei video | stesso file | ogni lunedì | passo A |
+| Instagram e Facebook: profilo, 40 post, copertine, numeri | Meta | ogni 3 ore | passo 1 |
+
+Le parti sono indipendenti: puoi attivare solo il passo A e aggiungere Meta dopo.
+Non si aggiornano da soli: storie in evidenza, link e indirizzo del profilo,
+copertine dei video usciti solo su TikTok. Non cancella niente e non tocca testi,
+scene e note.
+
+Progetto Google Cloud: **garden-river-conti-febed** · regione **europe-west1**.
+Prima vanno pubblicate le regole Firestore di `social_contenuti` e
+`social_copertine` e fatta una volta "Importa da file" nella Hub.
+
+## A. Cartella Drive per il piano del lunedì
+
+1. In Google Drive crea la cartella `Garden Hub - Social`.
+2. *Condividi* → aggiungi `113994721180-compute@developer.gserviceaccount.com`
+   come **Visualizzatore** (è l'utente con cui gira la funzione: controlla che sia
+   quello indicato in Console nella scheda *Sicurezza* della funzione).
+3. L'id della cartella è l'ultima parte del suo indirizzo
+   (`drive.google.com/drive/folders/ID`): va in `DRIVE_CARTELLA` al passo 3.
+4. Console → **API e servizi** → abilita **Google Drive API**.
+5. Aggiungi all'attività del lunedì il passo scritto in `routine-lunedi.md`.
+
+## 1. Token di Meta (una volta sola)
+
+Serve un account Business che gestisca sia la pagina Facebook sia l'Instagram
+collegato.
+
+1. https://developers.facebook.com → **Le mie app** → *Crea app* → tipo
+   **Business**, collegata al tuo portfolio aziendale. Nome a piacere.
+2. https://business.facebook.com/settings → **Utenti → Utenti di sistema** →
+   *Aggiungi* (ruolo Dipendente), nome `hub-social`.
+3. Sull'utente di sistema → *Assegna risorse*: la **Pagina**, l'**account
+   Instagram** e l'**app** del punto 1.
+4. *Genera nuovo token* → scegli l'app → scadenza **mai** → permessi:
+   `instagram_basic`, `instagram_manage_insights`, `pages_show_list`,
+   `pages_read_engagement`, `read_insights`, `business_management`.
+5. Copia il token: va solo nella variabile `META_TOKEN` del passo 3. Non
+   scriverlo in file della Hub (il repository è pubblico).
+
+I nomi delle voci di Meta cambiano spesso: se qualcosa non torna, fermati.
+
+## 2. Segreto per Cloud Scheduler
+
+Una stringa a caso di 40+ caratteri: **SOCIAL_SYNC_TOKEN**.
+
+## 3. Crea la Cloud Function
+
+Console → **Cloud Run functions** → *Crea funzione*
+
+- 2ª gen · nome `social-sync` · regione `europe-west1`
+- Trigger **HTTPS** · **Consenti chiamate non autenticate**
+- Runtime **Python 3.12** · punto di ingresso `social_sync`
+- Incolla `main.py` e `requirements.txt`
+- Timeout richiesta: **300 secondi**
+- Variabili d'ambiente: `SOCIAL_SYNC_TOKEN`, `DRIVE_CARTELLA` e, quando c'è,
+  `META_TOKEN`
+
+L'account di servizio ha già il ruolo Datastore usato dalle altre funzioni.
+
+## 4. Programma l'aggiornamento
+
+Console → **Cloud Scheduler** → *Crea job*
+
+- Nome `social-sync` · regione `europe-west1`
+- Frequenza `0 */3 * * *` · fuso **Italia**
+- HTTP **POST** verso l'URL della funzione
+- Intestazione `X-Sync-Token` = SOCIAL_SYNC_TOKEN
+
+Poi *Forza esecuzione*. Nei log deve comparire `Social aggiornati: {...}` senza
+righe "non aggiornato". Con Meta attivo, nella Hub in Feed compare "Profilo
+aggiornato al ..." con la data di oggi.

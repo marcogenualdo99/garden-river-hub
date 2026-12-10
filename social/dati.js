@@ -1,0 +1,100 @@
+// Accesso ai dati della sezione Social. Due versioni con la stessa interfaccia:
+//   - Firestore (produzione): collezioni social_contenuti e social_copertine
+//   - memoria (prova in locale con ?demo=1): non scrive da nessuna parte
+//
+// avvia(onContenuti, onCopertine, onErrore) · salva(id, campi) · crea(dati, id?)
+// elimina(id) · copertina(id, dataUrl) · importa(lista, immagini, profilo) → { contenuti, immagini }
+// onCopertine riceve (Map id → immagine, profilo): il profilo sta nel documento
+// social_copertine/_profilo.
+
+export const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname)
+  && new URLSearchParams(location.search).has('demo');
+
+export const nuovoId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+async function memoria() {
+  const contenuti = new Map();
+  const copertine = new Map();
+  let profilo = null;
+  let suC = () => {}, suI = () => {};
+  const avvisa = () => suC([...contenuti].map(([id, d]) => ({ id, ...structuredClone(d) })));
+  return {
+    async avvia(onContenuti, onCopertine) {
+      suC = onContenuti; suI = onCopertine;
+      try {
+        const r = await fetch('_import/social-import.json', { cache: 'no-store' });
+        if (r.ok) {
+          const json = await r.json();
+          json.contenuti.forEach(({ id, ...d }) => contenuti.set(id, d));
+          Object.entries(json.copertine || {}).forEach(([id, img]) => copertine.set(id, img));
+          profilo = json.profilo || null;
+        }
+      } catch (e) { /* senza file la prova parte vuota */ }
+      avvisa(); suI(copertine, profilo);
+    },
+    async salva(id, campi) { contenuti.set(id, { ...contenuti.get(id), ...structuredClone(campi) }); avvisa(); },
+    async crea(dati, id = nuovoId()) { contenuti.set(id, structuredClone(dati)); avvisa(); return id; },
+    async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
+    async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo); avvisa(); },
+    async importa(lista, immagini = [], nuovoProfilo) {
+      const n = { contenuti: 0, immagini: 0 };
+      lista.forEach(({ id, ...d }) => { if (!contenuti.has(id)) { contenuti.set(id, d); n.contenuti++; } });
+      immagini.forEach(([id, img]) => { if (!copertine.has(id)) { copertine.set(id, img); n.immagini++; } });
+      profilo ||= nuovoProfilo || null;
+      suI(copertine, profilo); avvisa(); return n;
+    },
+  };
+}
+
+async function firestore() {
+  const [{ initializeApp }, fs, { getAuth }, { sessioneHub }] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js'),
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+    import('/assets/auth-suite.js'),
+  ]);
+  const app = initializeApp({
+    apiKey: "AIzaSyBAnVI0MTNKZ9rIHpATgKyCp88nq0u0vsY",
+    authDomain: "garden-river-conti-febed.firebaseapp.com",
+    projectId: "garden-river-conti-febed",
+    storageBucket: "garden-river-conti-febed.firebasestorage.app",
+    messagingSenderId: "113994721180",
+    appId: "1:113994721180:web:c41d309c9270134b640a59"
+  });
+  const db = fs.getFirestore(app);
+  await sessioneHub(getAuth(app));
+  const rif = id => fs.doc(db, 'social_contenuti', id);
+  const rifImg = id => fs.doc(db, 'social_copertine', id);
+  return {
+    async avvia(onContenuti, onCopertine, onErrore) {
+      fs.onSnapshot(fs.collection(db, 'social_contenuti'),
+        s => onContenuti(s.docs.map(d => ({ id: d.id, ...d.data() }))), onErrore);
+      fs.onSnapshot(fs.collection(db, 'social_copertine'),
+        s => onCopertine(
+          new Map(s.docs.filter(d => d.id !== '_profilo').map(d => [d.id, d.data().img])),
+          s.docs.find(d => d.id === '_profilo')?.data()), onErrore);
+    },
+    salva: (id, campi) => fs.updateDoc(rif(id), campi),
+    async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },
+    async elimina(id) { await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
+    copertina: (id, img) => img ? fs.setDoc(rifImg(id), { img }) : fs.deleteDoc(rifImg(id)),
+    // Aggiunge solo ciò che manca: non sovrascrive mai il lavoro già fatto.
+    async importa(lista, immagini = [], profilo) {
+      const idDi = async nome => new Set((await fs.getDocs(fs.collection(db, nome))).docs.map(d => d.id));
+      const [presenti, conImmagine] = await Promise.all([idDi('social_contenuti'), idDi('social_copertine')]);
+      const nuovi = lista.filter(c => !presenti.has(c.id));
+      for (let i = 0; i < nuovi.length; i += 400) {
+        const lotto = fs.writeBatch(db);
+        nuovi.slice(i, i + 400).forEach(({ id, ...d }) => lotto.set(rif(id), d));
+        await lotto.commit();
+      }
+      // Le immagini pesano: una alla volta, per restare nei limiti di una scrittura.
+      const mancanti = immagini.filter(([id]) => !conImmagine.has(id));
+      for (const [id, img] of mancanti) await fs.setDoc(rifImg(id), { img });
+      if (profilo && !conImmagine.has('_profilo')) await fs.setDoc(rifImg('_profilo'), profilo);
+      return { contenuti: nuovi.length, immagini: mancanti.length };
+    },
+  };
+}
+
+export const apriDati = () => DEMO ? memoria() : firestore();

@@ -1,4 +1,5 @@
 rules_version = '2';
+// Aggiornato 7/12/2026: sezione Social
 // Aggiornato 24/11/2026: ristorazione solo staff (pagina ospite via Cloud Function)
 // Aggiornato 21/11/2026: coda di stampa per il V2
 
@@ -248,6 +249,16 @@ service cloud.firestore {
     // anche dalla Cloud Function 'area-ospite' (Admin SDK) per il menu a
     // tendina "Autista" nel form di prenotazione del cliente.
     match /navetta_autisti/{id} {
+      allow read, write: if staff();
+    }
+
+    // ── Social ───────────────────────────────────────────────────────────
+    // Piano contenuti (gardenhub.it/social/). Le copertine stanno a parte, come
+    // immagini compresse, perché Storage non accetta scritture dal browser.
+    match /social_contenuti/{id} {
+      allow read, write: if staff();
+    }
+    match /social_copertine/{id} {
       allow read, write: if staff();
     }
 

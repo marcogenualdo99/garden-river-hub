@@ -1,0 +1,873 @@
+// Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
+// ognuno con la sua scheda), Calendario, Feed e Risultati.
+import * as L from './logica.js?v=15';
+import * as S from './scheda.js?v=15';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=15';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=15';
+
+const HUB_URL = '../';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const oggi = () => L.isoDi(new Date());
+
+let dati = null;
+let sessione = null;
+let contenuti = [];
+let copertine = new Map();
+let datiProfilo = {};      // foto, numeri e storie in evidenza dei profili veri
+const ui = {
+  vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  scelto: null,        // contenuto da piazzare sul calendario
+  feed: null,          // contenuto in anteprima nel feed
+  altro: false,
+  canale: 'instagram',
+  posizione: null,     // 'schermo' | 'feed' | 'storia'
+  zone: false,         // mostra le parti coperte dai comandi
+  pulito: false,       // profilo senza i segni di programmazione
+  bio: false,
+  ordina: 'condivisioni',
+  caricato: false,
+};
+let scheda = null;     // { id|null, bozza, base (ultima versione dal server), aperte, copertina }
+const videoProva = new Map();   // id → video scelto dal dispositivo, solo per l'anteprima (non si carica)
+
+const trova = id => contenuti.find(c => c.id === id);
+const admin = () => sessione && sessione.ruolo === 'admin';
+// Calendario, Feed e Risultati mostrano solo i contenuti presi in carico.
+const miei = () => contenuti.filter(c => L.mia(c) && c.esito !== 'scartata');
+
+// ── Navigazione ────────────────────────────────────────────────────────────
+window.toggleNavGroup = btn => { btn.classList.toggle('collapsed'); btn.nextElementSibling.classList.toggle('collapsed'); };
+window.toggleDrawer = open => {
+  $('drawer').classList.toggle('open', open);
+  $('drawer-overlay').classList.toggle('open', open);
+  document.body.classList.toggle('drawer-open', open);
+};
+window.doLogout = () => {
+  sessionStorage.removeItem('gr_session'); sessionStorage.removeItem('gr_permessi');
+  try { localStorage.removeItem('gr_session_persist'); } catch (e) {}
+  location.href = HUB_URL;
+};
+
+let timerToast = null;
+function toast(testo, errore) {
+  const t = $('toast');
+  t.textContent = testo;
+  t.className = 'sc-toast visibile' + (errore ? ' errore' : '');
+  clearTimeout(timerToast);
+  timerToast = setTimeout(() => { t.className = 'sc-toast'; }, errore ? 6000 : 2600);
+}
+async function prova(fn, ok) {
+  try { await fn(); if (ok) toast(ok); return true; }
+  catch (e) { console.error(e); toast('Non salvato: ' + (e.code || e.message), true); return false; }
+}
+const salva = (id, campi, ok) => prova(() => dati.salva(id, { ...campi, aggiornato: Date.now(), aggiornatoDa: sessione.nome }), ok);
+
+// ── Pezzi comuni ───────────────────────────────────────────────────────────
+const badge = stato => `<span class="sc-badge st-${esc(stato)}">${esc(L.nomeStato(stato))}</span>`;
+const titoloDi = c => c.titolo || 'Senza titolo';
+const vuoto = testo => `<div class="sc-vuoto">${testo}</div>`;
+const sigle = c => `<span class="sc-sigle">${L.piattaformeDi(c).map(p => `<i class="pf-${p}">${L.PIATTAFORME[p].sigla}</i>`).join('')}</span>`;
+
+function riga(c) {
+  const sotto = L.cosaManca(c) || c.pilastro || '';
+  return `<button class="sc-riga" data-act="apri" data-id="${esc(c.id)}">
+    <span class="sc-riga-data">${c.data ? esc(L.dataBreve(c.data)) : 'senza data'}</span>
+    <span class="sc-riga-testo"><strong>${esc(titoloDi(c))}</strong><small>${esc(sotto)}</small></span>
+    ${L.proposta(c) ? `<span class="sc-consigliata">${c.origine === 'piano' ? 'Dal piano' : 'Dalla banca'}</span>` : ''}
+    ${badge(c.stato)}
+  </button>`;
+}
+
+// Barra degli strumenti di ogni vista: a sinistra cosa guardi, a destra come.
+const barra = (sinistra, destra = '') => `<div class="sc-barra">${sinistra}${destra ? `<div class="sc-barra-destra">${destra}</div>` : ''}</div>`;
+const segmenti = (act, attivo, voci, nome) => `<div class="sc-segmenti" role="group" aria-label="${nome}">${voci.map(([v, t]) =>
+  `<button class="${attivo === v ? 'attivo' : ''}" data-act="${act}" data-v="${v}" aria-pressed="${attivo === v}">${t}</button>`).join('')}</div>`;
+const interruttore = (act, acceso, testo) => `<button class="sc-interruttore" data-act="${act}" role="switch" aria-checked="${acceso}"><i></i>${testo}</button>`;
+
+// ── PRODUZIONE: da una parte le proposte, dall'altra i miei contenuti ──────
+// Proposta impaginata come il piano settimanale originale: video di partenza,
+// script, cosa serve, primi 3 secondi, passi, scritte e didascalia.
+const pezzi = t => String(t || '').split('|').map(x => x.trim()).filter(Boolean);
+const sezione = nome => `<h4>${nome}</h4>`;
+
+function tabellaScript(c) {
+  const scene = c.scene || [];
+  if (!scene.length) return '';
+  const cella = (nome, v, classe = '') => `<div class="${classe}"${v ? '' : ' data-vuota'}><small>${nome}</small>${v ? `<span>${esc(v)}</span>` : ''}</div>`;
+  return sezione('Lo script, secondo per secondo' + (c.durata ? ' · ' + esc(c.durata) : '')) + `<div class="sc-tabscript">
+    <div class="sc-battuta testa"><div>Tempo</div><div>Cosa si vede</div><div>Cosa si dice</div><div>Scritta</div></div>
+    ${scene.map((x, i) => `<div class="sc-battuta">
+      <div class="tempo">${esc(x.tempo || i + 1)}</div>${cella('Si vede', x.vede)}${cella('Si dice', x.dice, 'voce')}${cella('Scritta', x.scritta, 'scritta')}
+    </div>`).join('')}</div>`;
+}
+
+const quanteVolte = c => c.ispirazione_x ? L.num(c.ispirazione_x, 1) + '×' : '';
+
+// Il "telefono" col video da cui nasce l'idea.
+function telefono(c) {
+  const url = L.urlSicuro(c.ispirazione_url);
+  if (!url) return '';
+  return `<a class="sc-video" href="${esc(url)}" target="_blank" rel="noopener">
+    <span class="sc-video-schermo">
+      ${quanteVolte(c) ? `<span class="sc-video-volte"><b>${quanteVolte(c)}</b>la loro media</span>` : ''}
+      <i></i>
+      <span class="sc-video-chi"><strong>${esc(c.ispirazione_account)}</strong>${c.ispirazione_views ? L.num(c.ispirazione_views) + ' visualizzazioni' : ''}</span>
+    </span>
+    <span class="sc-video-guarda">Guarda il video originale</span>
+  </a>`;
+}
+
+// La versione in una riga, per la banca idee.
+function fonte(c) {
+  const url = L.urlSicuro(c.ispirazione_url);
+  return url ? `<a class="sc-fonte" href="${esc(url)}" target="_blank" rel="noopener">${quanteVolte(c) ? `<em>${quanteVolte(c)}</em>` : ''}
+    <span>${esc(c.ispirazione_account)}${c.ispirazione_views ? ' · ' + L.num(c.ispirazione_views) + ' visualizzazioni' : ''}</span><b>Guardalo</b></a>` : '';
+}
+
+function dettaglio(c) {
+  const daFare = String(c.formato || '').startsWith('Da fare');
+  const primi = String(c.primi_secondi || '').split('|');
+  const passi = pezzi(c.girare), scritte = pezzi(c.testo_schermo);
+  const kit = [['Cosa ti serve', c.attrezzatura], ['Montaggio', c.montaggio]].filter(([, v]) => v);
+  return `${c.perche ? `<p class="sc-testo">${esc(c.perche)}</p>` : ''}
+    ${tabellaScript(c)}
+    ${kit.length ? `<div class="sc-kit">${kit.map(([n, v]) => `<div><b>${n}</b>${esc(v)}</div>`).join('')}</div>` : ''}
+    ${primi.length === 3 && primi.some(Boolean) ? sezione('I primi 3 secondi, tutti insieme') + `<div class="sc-primi">${['Immagine', 'Voce', 'Scritta'].map((n, i) => `<div><b>${n}</b>${esc(primi[i])}</div>`).join('')}</div>` : ''}
+    ${passi.length ? sezione(daFare ? 'Cosa fare' : 'Come lo giri') + `<ol class="sc-passi">${passi.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    ${scritte.length ? sezione('Testo a schermo, in ordine') + `<div class="sc-scritte">${scritte.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    ${c.didascalia ? sezione(daFare ? 'Messaggio da mandare' : 'Didascalia pronta') + `<div class="sc-didascalia"><button class="sc-btn" data-act="copia-didascalia" data-id="${esc(c.id)}">Copia</button>${esc(c.didascalia)}</div>` : ''}
+    ${c.nota ? `<p class="sc-appunto">${esc(c.nota)}</p>` : ''}`;
+}
+
+function azioniProposta(c) {
+  const id = esc(c.id);
+  if (c.esito === 'scartata') return `<div class="sc-azioni"><span class="sc-nota">Scartata.</span><button class="sc-link" data-act="ripristina" data-id="${id}">Ripristina</button></div>`;
+  if (L.mia(c)) return `<div class="sc-azioni">${badge(c.stato)}<button class="sc-btn bordo" data-act="apri" data-id="${id}">Apri nei miei contenuti</button></div>`;
+  return `<div class="sc-azioni"><button class="sc-btn" data-act="prendi" data-id="${id}">La realizzo</button><button class="sc-link" data-act="scarta-proposta" data-id="${id}">Non mi interessa</button></div>`;
+}
+
+function etichette(c) {
+  const quando = c.data ? L.dataLunga(c.data) + (c.ora ? ' · ' + c.ora : '') : '';
+  return (quando ? `<span class="quando">${esc(quando)}</span>` : '')
+    + [c.formato, c.pilastro].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')
+    + (c.fattibilita ? `<span class="fatt ${c.fattibilita.startsWith('Ora') ? '' : 'dopo'}">${esc(c.fattibilita)}</span>` : '');
+}
+
+function vistaPiano() {
+  const settimane = L.settimaneRecenti(contenuti);
+  const scelta = settimane.includes(ui.settimana) ? ui.settimana : settimane[0];
+  const numero = c => Number(String(c.id).split('_').pop()) || 0;
+  const idee = contenuti.filter(c => c.origine === 'piano' && L.settimanaDi(c) === scelta).sort((a, b) => numero(a) - numero(b));
+  const banca = contenuti.filter(c => c.origine === 'banca' && c.esito !== 'scartata' && !L.mia(c));
+  const quando = [...new Set(banca.map(c => c.fattibilita).filter(Boolean))];
+  const filtro = quando.includes(ui.quandoBanca) ? ui.quandoBanca : '';
+
+  return `${settimane.length > 1 ? barra(segmenti('settimana', scelta, settimane.map(w => [w, esc(L.nomeSettimana(w))]), 'Settimana')) : ''}
+    ${scelta ? `<h2 class="sc-piano-titolo">${scelta === settimane[0] ? 'Cosa pubblicare' : 'Cosa era proposto'} · ${esc(L.nomeSettimana(scelta))}</h2>` : ''}
+    ${idee.map((c, i) => {
+      const via = c.esito === 'scartata';
+      const video = via ? '' : telefono(c);
+      return `<article class="sc-card sc-proposta ${via ? 'spenta' : ''} ${video ? 'con-video' : ''}">
+        ${video}
+        <div class="sc-proposta-corpo">
+          <div class="sc-etichette"><i>${i + 1}</i>${etichette(c)}</div>
+          <h3>${esc(titoloDi(c))}</h3>
+          ${via ? '' : dettaglio(c)}
+          ${azioniProposta(c)}
+        </div>
+      </article>`;
+    }).join('') || vuoto('Nessuna proposta settimanale.')}
+    ${banca.length ? `<details class="sc-gruppo" data-gruppo="banca" ${ui.banca ? 'open' : ''}><summary>Banca idee per l'estate <span class="sc-quanti">${banca.length}</span></summary>
+      ${quando.length > 1 ? `<select class="sc-filtro" id="filtro-banca" data-filtro-banca aria-label="Quando si può girare"><option value="">Tutte</option>${quando.map(q => `<option value="${esc(q)}" ${q === filtro ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select>` : ''}
+      ${banca.filter(c => !filtro || c.fattibilita === filtro).map(c => `<details class="sc-card sc-proposta" data-proposta="${esc(c.id)}" ${ui.schede.has(c.id) ? 'open' : ''}>
+        <summary><h3>${esc(titoloDi(c))}</h3><small>${esc([c.fattibilita, c.pilastro].filter(Boolean).join(' · '))}</small></summary>
+        ${fonte(c)}${dettaglio(c)}${azioniProposta(c)}
+      </details>`).join('')}
+    </details>` : ''}`;
+}
+
+function elenco() {
+  const q = ui.cerca.trim().toLowerCase();
+  const tutti = contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
+    && (!q || [c.titolo, c.nota, c.didascalia, c.pilastro, ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
+  const aperti = tutti.filter(c => c.esito !== 'scartata');
+  const lavorazione = aperti.filter(c => c.stato !== 'idea').sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b)));
+  const idee = aperti.filter(c => c.stato === 'idea').sort((a, b) => (b.creato || 0) - (a.creato || 0));
+  const scartate = tutti.filter(c => c.esito === 'scartata');
+  const gruppo = (nome, lista) => lista.length ? `<h3>${nome} <span class="sc-quanti">${lista.length}</span></h3>${lista.map(riga).join('')}` : '';
+
+  return gruppo('In lavorazione', lavorazione) + gruppo('Idee', idee)
+    + (!aperti.length ? vuoto(q ? 'Nessun risultato.' : 'Qui ci sono solo i tuoi contenuti. Scrivi un\'idea qui sopra, oppure scegli «La realizzo» su una proposta del piano.') : '')
+    + (scartate.length ? `<details class="sc-scartate"><summary>Scartate (${scartate.length})</summary>${scartate.map(c => `<div><span>${esc(titoloDi(c))}</span><button class="sc-link" data-act="ripristina" data-id="${esc(c.id)}">Ripristina</button></div>`).join('')}</details>` : '');
+}
+
+function vistaMiei() {
+  const daGirare = L.scenePerLuogo(contenuti).flatMap(g => g.scene).filter(x => !x.s.fatto).length;
+  return `<form class="sc-card sc-cattura" id="cattura">
+      <input id="cattura-testo" data-bozza-idea value="${esc(ui.nuovaIdea)}" placeholder="Ti è venuta un'idea? Scrivila qui" aria-label="Nuova idea" autocomplete="off">
+      <button class="sc-btn" type="submit">Aggiungi</button>
+    </form>
+    ${barra(daGirare ? `<button class="sc-btn bordo" data-act="giro">Giro adesso · ${daGirare} ${daGirare === 1 ? 'scena' : 'scene'}</button>` : '',
+      `<input class="sc-filtro" id="cerca-idee" data-cerca type="search" value="${esc(ui.cerca)}" placeholder="Cerca" aria-label="Cerca tra i contenuti">`)}
+    <div id="elenco">${elenco()}</div>`;
+}
+
+function vistaProduzione() {
+  return `<div class="sc-scelta">${segmenti('parte', ui.parte, [['piano', 'Proposte'], ['miei', 'I miei contenuti']], 'Cosa guardi')}</div>`
+    + (ui.parte === 'miei' ? vistaMiei() : vistaPiano());
+}
+
+// ── GIRO ADESSO: tutte le scene da girare, per luogo, a un tocco ───────────
+function disegnaGiro() {
+  const gruppi = L.scenePerLuogo(contenuti);
+  const tutte = gruppi.flatMap(g => g.scene);
+  const girate = tutte.filter(x => x.s.fatto).length;
+  const completi = miei().filter(c => c.stato === 'da_girare' && (c.scene || []).length && c.scene.every(x => x.fatto));
+  $('giro-conta').innerHTML = tutte.length ? `<strong>${girate} di ${tutte.length} scene girate</strong><span><i style="width:${Math.round(girate / tutte.length * 100)}%"></i></span>` : '';
+  const y = $('giro-corpo').scrollTop;
+  $('giro-corpo').innerHTML = !tutte.length ? vuoto('Nessuna scena da girare. Qui compaiono le scene dei tuoi contenuti «Da girare».')
+    : completi.map(c => `<div class="sc-card arancio sc-completo"><span><strong>${esc(titoloDi(c))}</strong>: tutte le scene girate.</span>
+        <button class="sc-btn" data-act="apri" data-id="${esc(c.id)}">Apri</button></div>`).join('')
+      + gruppi.map(g => `<h3>${esc(g.luogo)}</h3>${g.scene.map(({ c, s }) => `<button class="sc-scena ${s.fatto ? 'fatta' : ''}" data-act="spunta" data-id="${esc(c.id)}" data-sid="${esc(s.sid)}" aria-pressed="${!!s.fatto}">
+          <i>${s.fatto ? ICON('CHECK', 18) : ''}</i>
+          <span><strong>${esc(s.vede || s.dice || 'Scena')}</strong>${s.dice ? `<em>${esc(s.dice)}</em>` : ''}<small>${esc(titoloDi(c))}${s.tempo ? ' · ' + esc(s.tempo) : ''}</small></span>
+        </button>`).join('')}`).join('');
+  $('giro-corpo').scrollTop = y;
+}
+
+function mostraGiro(si) {
+  ui.giro = si;
+  $('giro').classList.toggle('aperta', si);
+  document.body.classList.toggle('sc-bloccato', si);
+  if (si) disegnaGiro();
+}
+
+function vistaCalendario() {
+  const mese = `<button class="sc-btn bordo" data-act="mese-oggi">Oggi</button>`;
+  return barra(`<button class="sc-freccia" data-act="mese" data-d="-1" aria-label="Mese precedente">${ICON('BACK', 16)}</button>
+    <strong class="sc-mese">${esc(ui.mese.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}</strong>
+    <button class="sc-freccia sc-avanti" data-act="mese" data-d="1" aria-label="Mese successivo">${ICON('BACK', 16)}</button>`, mese) + calendario();
+}
+
+function calendario() {
+  const anno = ui.mese.getFullYear(), mese = ui.mese.getMonth();
+  const libere = miei().filter(c => !c.data && c.stato !== 'pubblicato')
+    .sort((a, b) => L.STATI.findIndex(s => s.id === b.stato) - L.STATI.findIndex(s => s.id === a.stato) || titoloDi(a).localeCompare(titoloDi(b)));
+  const perGiorno = {};
+  miei().forEach(c => { if (c.data) (perGiorno[c.data] ||= []).push(c); });
+  const o = oggi();
+
+  return `<div class="sc-cal-layout">
+    <aside class="sc-card sc-vassoio" data-drop-giorno="">
+      <h3>Senza data (${libere.length})</h3>
+      <p class="sc-nota">Trascina sul giorno, oppure tocca l'idea e poi il giorno.</p>
+      <div class="sc-vassoio-lista">
+      ${libere.map(c => `<button class="sc-chip ${ui.scelto === c.id ? 'scelto' : ''}" draggable="true" data-drag="${esc(c.id)}" data-act="scegli" data-id="${esc(c.id)}">
+          <span>${esc(titoloDi(c))}</span><small>${esc(c.fattibilita || c.pilastro || '')}</small></button>`).join('')}
+      </div>
+    </aside>
+    <div class="sc-card sc-cal">
+      ${ui.scelto ? `<p class="sc-avviso">Tocca un giorno per metterci «${esc(titoloDi(trova(ui.scelto) || {}))}». <button class="sc-link" data-act="apri" data-id="${esc(ui.scelto)}">Apri la scheda</button></p>` : ''}
+      <div class="sc-griglia-cal">
+        ${['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map(g => `<div class="sc-cal-nome">${g}</div>`).join('')}
+        ${L.giorniDelMese(anno, mese).map(g => `<div class="sc-giorno ${g.nelMese ? '' : 'fuori'} ${g.iso === o ? 'oggi' : ''}" data-act="giorno" data-giorno="${g.iso}" data-drop-giorno="${g.iso}">
+            <span class="sc-giorno-n"><span class="sc-giorno-nome">${esc(L.dataBreve(g.iso))}</span><span class="sc-giorno-num">${Number(g.iso.slice(8))}</span></span>
+            ${(perGiorno[g.iso] || []).map(c => `<button class="sc-evento st-${esc(c.stato)}" draggable="true" data-drag="${esc(c.id)}" data-act="apri" data-id="${esc(c.id)}"><span>${esc(titoloDi(c))}</span>${c.stato === 'pubblicato' ? '' : sigle(c)}</button>`).join('')}
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── FEED E ANTEPRIME ───────────────────────────────────────────────────────
+function ordineFeed() {
+  const delCanale = miei().filter(c => c.data && L.piattaformeDi(c).includes(ui.canale));
+  const perData = (a, b) => (b.data + (b.ora || '')).localeCompare(a.data + (a.ora || ''));
+  const futuri = delCanale.filter(c => c.stato !== 'pubblicato' && c.data >= oggi()).sort(perData);
+  const online = delCanale.filter(c => c.stato === 'pubblicato').sort(perData);
+  return { futuri, online: online.slice(0, 36) };
+}
+
+const NOME_POSIZIONE = { schermo: 'A schermo intero', feed: 'Nel feed', storia: 'Storia' };
+
+function vistaFeed() {
+  const canali = segmenti('canale', ui.canale, Object.entries(L.PIATTAFORME).map(([id, P]) => [id, `<i class="sc-punto pf-${id}"></i>${P.nome}`]), 'Piattaforma');
+  const { futuri, online } = ordineFeed();
+  const tutti = [...futuri, ...online];
+  // La scheda scelta può non avere data: si vede lo stesso, anche se non sta nel profilo.
+  const scelto = ui.feed && trova(ui.feed);
+  const sel = (scelto && L.piattaformeDi(scelto).includes(ui.canale) && scelto) || futuri[futuri.length - 1] || tutti[0];
+  const P = L.PIATTAFORME[ui.canale];
+  // Senza contenuti in programma il profilo si vede lo stesso.
+  if (!sel) {
+    const letto = !!(datiProfilo[ui.canale] || {}).follower;
+    return `${barra(canali)}<div class="sc-feed-layout">
+      <div class="sc-profilo">${profilo(ui.canale, [], { profilo: datiProfilo, copertine })}</div>
+      <div class="sc-card sc-check">
+        <h3>Niente in programma su ${P.nome}</h3>
+        <p class="sc-nota">Per vedere un'anteprima apri un tuo contenuto, passo «Pubblica»: scegli il giorno e spunta ${P.nome}.</p>
+        ${letto ? '' : `<p class="sc-nota">Numeri e video del profilo vero non ci sono: ${P.nome} non è collegato.</p>`}
+      </div>
+    </div>`;
+  }
+
+  const tipo = L.tipoDi(sel);
+  const possibili = posizioni(ui.canale, tipo);
+  const posizione = possibili.includes(ui.posizione) ? ui.posizione : possibili[0];
+  const futuro = sel.stato !== 'pubblicato';
+  const pos = futuri.findIndex(c => c.id === sel.id);
+  const lista = L.controlli(sel, copertine.has(sel.id), ui.canale);
+  const daFare = lista.filter(x => !x.ok), aPosto = lista.filter(x => x.ok);
+  const controllo = x => `<div class="sc-controllo ${x.ok ? 'ok' : 'no'}">${ICON(x.ok ? 'CHECK' : 'WARN', 16)}<span>${esc(x.testo)}</span></div>`;
+  const bloccato = lista.some(x => x.blocca && !x.ok);
+  const programmato = !!(sel.programmati || {})[ui.canale];
+  const altrove = L.piattaformeDi(sel).filter(p => p !== ui.canale);
+
+  const opzioni = { profilo: datiProfilo, copertine, scelto: sel.id, pulito: ui.pulito, bio: ui.bio, altro: ui.altro, zone: ui.zone, video: videoProva.get(sel.id) || '' };
+  const aggiornato = datiProfilo.aggiornato ? new Date(datiProfilo.aggiornato).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : '';
+
+  const comandi = (possibili.length > 1 ? segmenti('posizione', posizione, possibili.map(x => [x, NOME_POSIZIONE[x]]), 'Dove lo guardi') : '')
+    + interruttore('pulito', ui.pulito, 'Vista follower')
+    + (posizione !== 'feed' ? interruttore('zone', ui.zone, 'Zone coperte') : '');
+
+  return `${barra(canali, comandi)}<div class="sc-feed-layout">
+    <div class="sc-profilo">
+      ${profilo(ui.canale, tutti, opzioni)}
+      <p class="sc-nota">${ui.pulito ? '' : 'Tratteggiati i non pubblicati: trascinane uno su un altro per scambiare le date. '}${aggiornato ? 'Profilo aggiornato al ' + aggiornato + '.' : ''}</p>
+    </div>
+    <div class="sc-anteprima">
+      ${anteprima(sel, ui.canale, posizione, opzioni)}
+      <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>
+    </div>
+    <div class="sc-card sc-check">
+      <div class="sc-check-testa">${badge(sel.stato)}<span>${sel.data ? esc(L.dataBreve(sel.data)) + (sel.ora ? ', ' + esc(sel.ora) : '') : 'senza data'}</span>${sigle(sel)}</div>
+      <h3>${esc(titoloDi(sel))}</h3>
+      ${altrove.length ? `<p class="sc-nota">Va anche su ${altrove.map(p => L.PIATTAFORME[p].nome).join(' e ')}.</p>` : ''}
+      ${futuro ? `${daFare.map(controllo).join('') || '<div class="sc-controllo ok">' + ICON('CHECK', 16) + '<span>Tutto a posto per ' + P.nome + '.</span></div>'}
+        ${daFare.length && aPosto.length ? `<details class="sc-a-posto"><summary>${aPosto.length} controlli a posto</summary>${aPosto.map(controllo).join('')}</details>` : ''}` : ''}
+      ${futuro ? `<button class="sc-btn ${programmato ? 'bordo' : ''}" data-act="programmato" data-id="${esc(sel.id)}" ${!programmato && bloccato ? 'disabled' : ''}>
+          ${programmato ? 'Annulla programmato su ' : 'Segna programmato su '}${P.nome}</button>
+        <p class="sc-nota">La pubblicazione si fa ancora dall'app o da Metricool: qui segni che è fatta.</p>` : ''}
+      ${sel.stato === 'programmato' ? `<button class="sc-btn" data-act="pubblicato" data-id="${esc(sel.id)}">Segna come pubblicato</button>` : ''}
+      <div class="sc-coppia">
+        <button class="sc-btn bordo" data-act="apri" data-id="${esc(sel.id)}">Apri la scheda</button>
+        <button class="sc-btn bordo" data-act="copia" data-id="${esc(sel.id)}">Copia testo</button>
+      </div>
+      ${tipo !== 'post' ? `<label class="sc-btn bordo">Prova con il video<input type="file" accept="video/*" data-file="video" data-id="${esc(sel.id)}" hidden></label>` : ''}
+      ${futuro && pos >= 0 && futuri.length > 1 ? `<div class="sc-coppia">
+        <button class="sc-btn bordo" data-act="sposta" data-id="${esc(sel.id)}" data-d="1" ${pos >= futuri.length - 1 ? 'disabled' : ''}>Anticipa</button>
+        <button class="sc-btn bordo" data-act="sposta" data-id="${esc(sel.id)}" data-d="-1" ${pos === 0 ? 'disabled' : ''}>Posticipa</button>
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+
+// ── RISULTATI ──────────────────────────────────────────────────────────────
+const cella = (v, m, nome, dec) => `<div class="sc-numero"><small>${nome}</small><b>${L.num(v, dec)}</b>
+  <em class="${v >= m ? 'su' : 'giu'}">${m > 0 && Number.isFinite(v) ? L.num(v / m, 1) + '×' : ''}</em></div>`;
+
+// In cima ai risultati: cosa ha funzionato delle idee proposte.
+function funziona(med) {
+  const revisione = contenuti.filter(c => c.origine === 'piano' && c.revisione)
+    .sort((a, b) => L.settimanaDi(b).localeCompare(L.settimanaDi(a)))[0];
+  const idee = L.ideePubblicate(contenuti).slice(0, 12);
+  // Salvataggi e condivisioni contano più delle visualizzazioni.
+  const sopra = i => [i.salvataggi / med.salvataggi, i.condivisioni / med.condivisioni].filter(Number.isFinite);
+  return `<section class="sc-card sc-funziona">
+    <h3>Cosa funziona per te</h3>
+    ${revisione ? `<p class="sc-testo">${esc(revisione.revisione)}</p>` : ''}
+    <h4>Le idee proposte che hai pubblicato</h4>
+    ${idee.map(({ idea, video }) => {
+      const i = L.indici(video), r = sopra(i);
+      const bene = r.length && r.reduce((a, b) => a + b, 0) / r.length >= 1;
+      return `<div class="sc-risultato">
+        <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(video.id)}">${copertine.has(video.id) ? `<img src="${esc(copertine.get(video.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(idea))}</strong><small>${video.data ? esc(L.dataBreve(video.data)) : ''}${idea.pilastro ? ' · ' + esc(idea.pilastro) : ''}</small></span></button>
+        ${cella(i.views, med.views, 'Visualizzazioni', 0)}
+        ${cella(i.salvataggi, med.salvataggi, 'Salvataggi', 1)}
+        ${cella(i.condivisioni, med.condivisioni, 'Condivisioni', 1)}
+        <span class="sc-risultato-azione"><span class="sc-esito ${bene ? 'su' : ''}">${bene ? 'Da ripetere' : 'Sotto la media'}</span></span>
+      </div>`;
+    }).join('') || '<p class="sc-nota">Ancora nessuna. Quando pubblichi un video nato da una proposta, qui vedi com\'è andato rispetto alla tua media.</p>'}
+    ${idee.length ? '<p class="sc-nota">Salvataggi e condivisioni sono ogni 1.000 visualizzazioni; × = quante volte la tua mediana.</p>' : ''}
+  </section>`;
+}
+
+function vistaRisultati() {
+  const med = L.mediane(contenuti);
+  if (!med.quanti) return vuoto('Ancora nessun numero. Apri un contenuto pubblicato e scrivi visualizzazioni, salvataggi e condivisioni.');
+  const lista = contenuti.filter(c => c.stato === 'pubblicato' && L.indici(c))
+    .sort((a, b) => (L.indici(b)[ui.ordina] || 0) - (L.indici(a)[ui.ordina] || 0))
+    .slice(0, 30);
+  return `${funziona(med)}<h3>Tutti i tuoi reel</h3>${barra(segmenti('ordina', ui.ordina, [['condivisioni', 'Più condivisi'], ['salvataggi', 'Più salvati'], ['views', 'Più visti']], 'Ordina'),
+      `<span class="sc-nota">Instagram, ${med.quanti} reel. × = quante volte la mediana.</span>`)}
+    <div class="sc-card sc-tabella">
+      <div class="sc-risultato sc-risultato-testa">
+        <span class="sc-risultato-titolo">Contenuto</span>
+        <span class="sc-numero">Visualizzazioni<small>mediana ${L.num(med.views)}</small></span>
+        <span class="sc-numero">Salvataggi ogni 1.000<small>mediana ${L.num(med.salvataggi, 1)}</small></span>
+        <span class="sc-numero">Condivisioni ogni 1.000<small>mediana ${L.num(med.condivisioni, 2)}</small></span>
+        <span class="sc-risultato-azione"></span>
+      </div>
+    ${lista.map(c => {
+      const i = L.indici(c);
+      return `<div class="sc-risultato">
+        <button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(titoloDi(c))}</strong><small>${c.data ? esc(L.dataBreve(c.data)) : ''}</small></span></button>
+        ${cella(i.views, med.views, 'Visualizzazioni', 0)}
+        ${cella(i.salvataggi, med.salvataggi, 'Salvataggi', 1)}
+        ${cella(i.condivisioni, med.condivisioni, 'Condivisioni', 1)}
+        <span class="sc-risultato-azione"><button class="sc-btn bordo" data-act="rifai" data-id="${esc(c.id)}">Rifallo</button></span>
+      </div>`;
+    }).join('')}</div>`;
+}
+
+// ── Disegno ────────────────────────────────────────────────────────────────
+const VISTE = {
+  produzione: ['Produzione', vistaProduzione],
+  calendario: ['Calendario', vistaCalendario],
+  feed:       ['Feed', vistaFeed],
+  risultati:  ['Risultati', vistaRisultati],
+};
+
+function disegna() {
+  $('sc-tabs').innerHTML = Object.entries(VISTE).map(([id, [nome]]) =>
+    `<button class="sc-tab ${ui.vista === id ? 'attivo' : ''}" data-act="vai" data-vista="${id}" aria-pressed="${ui.vista === id}">${nome}</button>`).join('');
+  if (!ui.caricato) return;
+  // Ridisegnando, i telefoni restano scorsi dov'erano.
+  const scorsi = new Map([...document.querySelectorAll('[data-scorri]')].map(el => [el.dataset.scorri, el.scrollTop]));
+  const importa = admin() ? `<button class="sc-btn bordo" data-act="importa">Importa da file</button>` : '';
+  const attivo = document.activeElement?.closest('#sc-corpo') ? document.activeElement.id : '';
+  $('sc-corpo').innerHTML = contenuti.length
+    ? VISTE[ui.vista][1]()
+    : vuoto(`Non c'è ancora nessun contenuto.<div class="sc-azioni centro"><button class="sc-btn" data-act="nuovo">Nuovo contenuto</button>${importa}</div>`);
+  document.querySelectorAll('[data-scorri]').forEach(el => { el.scrollTop = scorsi.get(el.dataset.scorri) || 0; });
+  if (attivo) $(attivo)?.focus();
+}
+
+// ── Scheda contenuto ───────────────────────────────────────────────────────
+const NUOVO = () => ({ titolo: '', stato: 'idea', data: '', ora: '20:00', formato: 'Reel', pilastro: '', fattibilita: '', chi: '', didascalia: '', copertinaTesto: '', video: '', nota: '', copione: '', invito: '', scene: [], metriche: {}, piattaforme: ['instagram'], tipo: 'reel', testi: {}, programmati: {} });
+
+function apriScheda(id) {
+  const c = id ? trova(id) : null;
+  if (id && !c) return;
+  const bozza = { ...NUOVO(), ...structuredClone(c || {}) };
+  delete bozza.id;
+  scheda = { id: id || null, bozza, base: structuredClone(bozza), aperte: new Set(), passo: S.passoDi(bozza.stato), copertina: copertine.get(id) || '', timer: null };
+  statoSalvataggio(id ? '' : 'Scrivi il titolo: poi si salva da solo');
+  disegnaScheda();
+  $('scheda-corpo').scrollTop = 0;
+  $('scheda').classList.add('aperta');
+  document.body.classList.add('sc-bloccato');
+  // Il tasto "indietro" del telefono chiude la scheda invece di lasciare la pagina.
+  history.pushState({ sopra: true }, '');
+}
+
+// daStoria = la chiusura arriva già dal tasto "indietro".
+function chiudiScheda(daStoria) {
+  if (!scheda) return;
+  const s = scheda;
+  if (!s.id && !(s.bozza.titolo || '').trim() && !L.uguale(s.bozza, s.base)
+    && !confirm('Senza titolo non si salva. Chiudere lo stesso?')) {
+    if (daStoria) history.pushState({ sopra: true }, '');
+    return;
+  }
+  salvaOra();
+  scheda = null;
+  $('scheda').classList.remove('aperta');
+  document.body.classList.remove('sc-bloccato');
+  if (!daStoria && history.state?.sopra) history.back();
+}
+
+const statoSalvataggio = testo => { $('scheda-stato').textContent = testo; };
+
+// Si salva poco dopo l'ultima modifica.
+function programmaSalvataggio() {
+  clearTimeout(scheda.timer);
+  statoSalvataggio('Salvataggio…');
+  scheda.timer = setTimeout(salvaOra, 700);
+}
+
+// Scrive solo i campi cambiati, per non cancellare il lavoro fatto da altri.
+async function salvaOra() {
+  const s = scheda;
+  if (!s) return;
+  clearTimeout(s.timer);
+  const b = s.bozza;
+  if (!(b.titolo || '').trim() && !s.id) return statoSalvataggio('Scrivi il titolo: poi si salva da solo');
+  const campi = {};
+  Object.keys(b).forEach(k => { if (!L.uguale(b[k], s.base[k]) && !(k === 'titolo' && !b[k].trim())) campi[k] = structuredClone(b[k]); });
+  if (s.id && !Object.keys(campi).length) return statoSalvataggio('Salvato');
+  const firma = { aggiornato: Date.now(), aggiornatoDa: sessione.nome };
+  if (L.proposta(b) && !b.esito) campi.esito = b.esito = 'tenuta';
+  const prima = structuredClone(s.base);
+  const nuovo = !s.id;
+  if (nuovo) s.id = nuovoId();
+  Object.assign(s.base, structuredClone(campi));
+  try {
+    if (nuovo) {
+      await dati.crea({ ...structuredClone(b), ...firma, origine: 'manuale', creato: Date.now() }, s.id);
+      if (s.copertina) await dati.copertina(s.id, s.copertina);
+      s.bozza.origine = s.base.origine = 'manuale';
+    } else await dati.salva(s.id, { ...campi, ...firma });
+    if (scheda === s) statoSalvataggio('Salvato');
+  } catch (e) {
+    console.error(e);
+    // La scrittura è stata rifiutata: il testo resta nella scheda e si riprova.
+    Object.assign(s.bozza, campi);
+    s.base = prima;
+    if (nuovo) s.id = null;
+    if (scheda === s) { statoSalvataggio('Non salvato'); ridisegnaScheda(); }
+    toast('Non salvato: ' + (e.code || e.message), true);
+  }
+}
+
+// Sono arrivati dati nuovi mentre la scheda è aperta: si uniscono ai miei.
+function aggiornaScheda() {
+  if (!scheda?.id) return;
+  const remoto = trova(scheda.id);
+  if (!remoto) return;
+  const { id, ...dopo } = structuredClone(remoto);
+  let cambiata = false;
+  Object.keys(dopo).forEach(k => {
+    const v = L.fondi(scheda.base[k], scheda.bozza[k], dopo[k]);
+    if (!L.uguale(v, scheda.bozza[k])) { scheda.bozza[k] = structuredClone(v); cambiata = true; }
+    scheda.base[k] = dopo[k];
+  });
+  if (cambiata) ridisegnaScheda();
+}
+
+function disegnaScheda() {
+  const b = scheda.bozza;
+  $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
+  if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
+  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo);
+  $('scheda-avanza').innerHTML = S.avanzamento(b);
+  $('scheda-elimina').hidden = !(scheda.id && admin());
+  $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
+}
+
+// Ridisegna senza perdere il punto: scorrimento, campo attivo e cursore.
+function ridisegnaScheda() {
+  const corpo = $('scheda-corpo');
+  const y = corpo.scrollTop;
+  const el = corpo.contains(document.activeElement) ? document.activeElement : null;
+  const chiave = el && ['campo', 'scena', 'k', 'testo', 'metrica', 'piattaforma'].filter(k => el.dataset[k] !== undefined)
+    .map(k => `[data-${k}="${el.dataset[k]}"]`).join('');
+  const cursore = el?.selectionStart;
+  disegnaScheda();
+  corpo.scrollTop = y;
+  const nuovo = chiave && corpo.querySelector(chiave);
+  if (nuovo) {
+    nuovo.focus({ preventScroll: true });
+    if (cursore != null && nuovo.setSelectionRange) nuovo.setSelectionRange(cursore, cursore);
+  }
+}
+
+function cambiaFase(stato) {
+  const b = scheda.bozza;
+  b.stato = stato;
+  if (stato === 'programmato') b.programmati = Object.fromEntries(L.piattaformeDi(b).map(p => [p, true]));
+  scheda.passo = S.passoDi(stato);
+  disegnaScheda();
+  $('scheda-corpo').scrollTop = 0;
+  programmaSalvataggio();
+}
+
+// Riduce mantenendo le proporzioni (ogni anteprima ritaglia a modo suo) e comprime:
+// il risultato sta comodamente in un documento Firestore.
+function preparaCopertina(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 720 / img.width, 1280 / img.height);
+      const tela = document.createElement('canvas');
+      tela.width = Math.round(img.width * k); tela.height = Math.round(img.height * k);
+      tela.getContext('2d').drawImage(img, 0, 0, tela.width, tela.height);
+      URL.revokeObjectURL(url);
+      ok(tela.toDataURL('image/jpeg', .75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('immagine non leggibile')); };
+    img.src = url;
+  });
+}
+
+// ── Azioni ─────────────────────────────────────────────────────────────────
+async function rifai(id) {
+  const c = trova(id);
+  if (!c) return;
+  const copia = {
+    ...NUOVO(), titolo: titoloDi(c) + ' (da rifare)', formato: c.formato || 'Reel', pilastro: c.pilastro || '',
+    fattibilita: c.fattibilita || '', didascalia: c.didascalia || '', copertinaTesto: c.copertinaTesto || '',
+    scene: (c.scene || []).map(s => ({ ...s, fatto: false })),
+    piattaforme: L.piattaformeDi(c), tipo: L.tipoDi(c), testi: { ...(c.testi || {}) },
+    nota: L.urlSicuro(c.permalink) ? 'Originale: ' + c.permalink : '',
+    origine: 'rifatto', creato: Date.now(),
+  };
+  await prova(() => dati.crea(copia), 'Aggiunto alle idee');
+}
+
+function scambia(a, b) {
+  const x = trova(a), y = trova(b);
+  if (!x || !y || a === b) return;
+  const px = { data: x.data, ora: x.ora || '' }, py = { data: y.data, ora: y.ora || '' };
+  salva(a, py); salva(b, px, 'Date scambiate');
+}
+
+async function importaFile(file) {
+  await prova(async () => {
+    const json = JSON.parse(await file.text());
+    const lista = (json.contenuti || []).filter(c => c && typeof c.id === 'string' && /^[\w-]+$/.test(c.id) && c.titolo);
+    if (!lista.length) throw new Error('il file non contiene contenuti');
+    // Immagini e profilo viaggiano nello stesso file: si aggiungono solo se mancano.
+    const immagini = Object.entries(json.copertine || {}).filter(([id, img]) => /^[\w-]+$/.test(id) && /^data:image\//.test(img));
+    const n = await dati.importa(lista, immagini, json.profilo);
+    toast(n.contenuti || n.immagini ? `Importati ${n.contenuti} contenuti e ${n.immagini} immagini` : 'Erano già tutti presenti');
+  });
+}
+
+const AZIONI = {
+  vai: el => { ui.vista = el.dataset.vista; ui.scelto = null; window.scrollTo(0, 0); },
+  giro: () => { mostraGiro(true); history.pushState({ sopra: true }, ''); },
+  'chiudi-giro': () => { mostraGiro(false); if (history.state?.sopra) history.back(); },
+  // Si parte dalle scene appena lette, così non si sovrascrive nulla.
+  spunta: el => {
+    const c = trova(el.dataset.id);
+    if (c) salva(c.id, { scene: c.scene.map(x => x.sid === el.dataset.sid ? { ...x, fatto: !x.fatto } : x) });
+  },
+  parte: el => { ui.parte = el.dataset.v; },
+  settimana: el => { ui.settimana = el.dataset.v; window.scrollTo(0, 0); },
+  // Da proposta a contenuto mio: con lo script già scritto si può girare.
+  prendi: el => {
+    const c = trova(el.dataset.id);
+    if (c) salva(c.id, { esito: 'tenuta', stato: c.stato === 'idea' && L.scritte(c).length ? 'da_girare' : c.stato }, 'Aggiunto ai tuoi contenuti');
+  },
+  'scarta-proposta': el => salva(el.dataset.id, { esito: 'scartata' }, 'Tolta dalle proposte'),
+  'copia-didascalia': el => prova(() => navigator.clipboard.writeText(trova(el.dataset.id).didascalia), 'Testo copiato'),
+  ripristina: el => salva(el.dataset.id, { esito: '' }, 'Ripristinata'),
+  'scarta-scheda': async () => {
+    const id = scheda.id;
+    chiudiScheda();
+    await salva(id, { esito: 'scartata' }, 'Scartata');
+  },
+  passo: el => { scheda.passo = Number(el.dataset.v); disegnaScheda(); $('scheda-corpo').scrollTop = 0; },
+  indietro: el => cambiaFase(el.dataset.v),
+  gira: el => {
+    scheda.bozza.scene = scheda.bozza.scene.map((x, i) => i === Number(el.dataset.i) ? { ...x, fatto: !x.fatto } : x);
+    ridisegnaScheda(); programmaSalvataggio();
+  },
+  avanza: () => {
+    const { prossimo, mancano } = L.passaggio(scheda.bozza);
+    if (mancano.length && !confirm(`Manca: ${mancano.join(', ')}. Passare lo stesso a «${L.nomeStato(prossimo)}»?`)) return;
+    cambiaFase(prossimo);
+  },
+  'copia-copione': () => prova(() => navigator.clipboard.writeText(L.copioneTesto(scheda.bozza)), 'Script copiato'),
+  ordina: el => { ui.ordina = el.dataset.v; },
+  nuovo: () => { ui.parte = 'miei'; disegna(); apriScheda(null); },
+  apri: el => { ui.scelto = null; apriScheda(el.dataset.id); },
+  anteprima: el => {
+    const c = trova(el.dataset.id);
+    if (c && !L.piattaformeDi(c).includes(ui.canale)) ui.canale = L.piattaformeDi(c)[0];
+    ui.feed = el.dataset.id; ui.altro = false; ui.vista = 'feed';
+  },
+  canale: el => { ui.canale = el.dataset.v; ui.altro = false; },
+  posizione: el => { ui.posizione = el.dataset.v; ui.altro = false; },
+  zone: () => { ui.zone = !ui.zone; },
+  pulito: () => { ui.pulito = !ui.pulito; },
+  bio: () => { ui.bio = !ui.bio; },
+  altro: () => { ui.altro = !ui.altro; },
+  mese: el => { ui.mese = new Date(ui.mese.getFullYear(), ui.mese.getMonth() + Number(el.dataset.d), 1); },
+  scegli: el => { ui.scelto = ui.scelto === el.dataset.id ? null : el.dataset.id; },
+  giorno: el => {
+    if (!ui.scelto) return;
+    const id = ui.scelto; ui.scelto = null;
+    salva(id, { data: el.dataset.giorno }, 'Messo in calendario');
+  },
+  // Diventa "programmato" solo quando lo è su tutte le piattaforme scelte.
+  programmato: el => {
+    const c = trova(el.dataset.id);
+    const programmati = { ...(c.programmati || {}), [ui.canale]: !(c.programmati || {})[ui.canale] };
+    const mancano = L.piattaformeDi(c).filter(p => !programmati[p]);
+    const stato = mancano.length ? (c.stato === 'programmato' ? 'pronto' : c.stato) : 'programmato';
+    salva(c.id, { programmati, stato }, !programmati[ui.canale] ? 'Annullato'
+      : mancano.length ? 'Ora manca ' + mancano.map(p => L.PIATTAFORME[p].nome).join(' e ') : 'Programmato ovunque');
+  },
+  pubblicato: el => salva(el.dataset.id, { stato: 'pubblicato' }, 'Segnato come pubblicato'),
+  sposta: el => {
+    const { futuri } = ordineFeed();
+    const i = futuri.findIndex(c => c.id === el.dataset.id);
+    const altro = futuri[i + Number(el.dataset.d)];
+    if (altro) scambia(el.dataset.id, altro.id);
+  },
+  copia: el => prova(() => navigator.clipboard.writeText(L.testoPer(trova(el.dataset.id), ui.canale)), 'Testo copiato'),
+  rifai: el => rifai(el.dataset.id),
+  importa: () => { $('sc-menu').open = false; $('file-import').click(); },
+  'mese-oggi': () => { ui.mese = new Date(new Date().getFullYear(), new Date().getMonth(), 1); },
+  'chiudi-scheda': () => chiudiScheda(),
+  'togli-copertina': () => { scheda.copertina = ''; ridisegnaScheda(); if (scheda.id) prova(() => dati.copertina(scheda.id, ''), 'Copertina tolta'); },
+  'aggiungi-scena': () => { scheda.bozza.scene = [...(scheda.bozza.scene || []), { sid: L.nuovoSid(), tempo: '', vede: '', dice: '', scritta: '', luogo: '', fatto: false }]; ridisegnaScheda(); programmaSalvataggio(); },
+  'togli-scena': el => { scheda.bozza.scene.splice(Number(el.dataset.i), 1); ridisegnaScheda(); programmaSalvataggio(); },
+  'elimina-scheda': async () => {
+    if (!confirm('Eliminare definitivamente questo contenuto?')) return;
+    const id = scheda.id;
+    clearTimeout(scheda.timer);
+    scheda.base = structuredClone(scheda.bozza);
+    chiudiScheda();
+    await prova(() => dati.elimina(id), 'Eliminato');
+  },
+};
+// Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled || !AZIONI[el.dataset.act]) return;
+  AZIONI[el.dataset.act](el);
+  if (RIDISEGNA.has(el.dataset.act)) disegna();
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.bozzaIdea !== undefined) { ui.nuovaIdea = t.value; return; }
+  if (t.dataset.cerca !== undefined) { ui.cerca = t.value; $('elenco').innerHTML = elenco(); return; }
+  if (!scheda) return;
+  if (t.dataset.campo) scheda.bozza[t.dataset.campo] = t.value;
+  else if (t.dataset.testo) scheda.bozza.testi = { ...scheda.bozza.testi, [t.dataset.testo]: t.value };
+  else if (t.dataset.scena !== undefined) scheda.bozza.scene = scheda.bozza.scene.map((x, i) => i === Number(t.dataset.scena) ? { ...x, [t.dataset.k]: t.type === 'checkbox' ? t.checked : t.value } : x);
+  else if (t.dataset.metrica) {
+    const m = { ...scheda.bozza.metriche };
+    if (t.value === '') delete m[t.dataset.metrica]; else m[t.dataset.metrica] = Number(t.value);
+    scheda.bozza.metriche = m;
+  } else return;
+  $('scheda-avanza').innerHTML = S.avanzamento(scheda.bozza);
+  programmaSalvataggio();
+});
+
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'cattura') return;
+  e.preventDefault();
+  const titolo = ui.nuovaIdea.trim();
+  if (!titolo) return $('cattura-testo').focus();
+  ui.nuovaIdea = ''; ui.cerca = '';
+  const ok = await prova(() => dati.crea({ ...NUOVO(), titolo, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome }), 'Idea aggiunta');
+  if (!ok) ui.nuovaIdea = titolo;
+  disegna();
+  $('cattura-testo')?.focus();
+});
+
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.filtroBanca !== undefined) { ui.quandoBanca = t.value; disegna(); }
+  if (t.id === 'file-import' && t.files[0]) { await importaFile(t.files[0]); t.value = ''; }
+  if (t.dataset.piattaforma) {
+    const scelte = [...document.querySelectorAll('[data-piattaforma]')].filter(x => x.checked).map(x => x.dataset.piattaforma);
+    if (!scelte.length) { t.checked = true; return toast('Serve almeno una piattaforma', true); }
+    scheda.bozza.piattaforme = scelte;
+    ridisegnaScheda(); programmaSalvataggio();
+  }
+  if (t.dataset.file === 'video' && t.files[0]) {
+    if (videoProva.has(t.dataset.id)) URL.revokeObjectURL(videoProva.get(t.dataset.id));
+    videoProva.set(t.dataset.id, URL.createObjectURL(t.files[0]));
+    ui.feed = t.dataset.id;
+    if (ui.posizione === 'feed') ui.posizione = null;
+    disegna();
+  }
+  if (t.dataset.file === 'copertina' && t.files[0]) {
+    await prova(async () => {
+      scheda.copertina = await preparaCopertina(t.files[0]);
+      ridisegnaScheda();
+      if (scheda.id) { await dati.copertina(scheda.id, scheda.copertina); statoSalvataggio('Salvato'); }
+    });
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (scheda) chiudiScheda();
+  else if (ui.giro) AZIONI['chiudi-giro']();
+});
+window.addEventListener('popstate', () => { if (scheda) chiudiScheda(true); else if (ui.giro) mostraGiro(false); });
+// Chiudendo o cambiando app si salva subito quello che è in attesa.
+window.addEventListener('pagehide', () => salvaOra());
+document.addEventListener('visibilitychange', () => { if (document.hidden) salvaOra(); });
+// Ricorda quali blocchi sono aperti.
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (d.dataset?.parte && scheda) scheda.aperte[d.open ? 'add' : 'delete'](d.dataset.parte);
+  if (d.dataset?.gruppo === 'banca') ui.banca = d.open;
+  if (d.dataset?.proposta) ui.schede[d.open ? 'add' : 'delete'](d.dataset.proposta);
+}, true);
+
+// Trascinamento (computer): su un giorno del calendario o su un altro post del feed.
+const BERSAGLI = '[data-drop-giorno],[data-drop-scambia]';
+document.addEventListener('dragstart', e => {
+  const el = e.target.closest?.('[data-drag]');
+  if (el) e.dataTransfer.setData('text/plain', el.dataset.drag);
+});
+document.addEventListener('dragover', e => { if (e.target.closest?.(BERSAGLI)) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  const el = e.target.closest?.(BERSAGLI);
+  if (!el) return;
+  e.preventDefault();
+  const c = trova(e.dataTransfer.getData('text/plain'));
+  if (!c) return;
+  ui.scelto = null;
+  const d = el.dataset;
+  if (d.dropGiorno !== undefined && d.dropGiorno !== c.data) salva(c.id, { data: d.dropGiorno }, d.dropGiorno ? 'Spostato' : 'Tolto dal calendario');
+  else if (d.dropScambia) scambia(c.id, d.dropScambia);
+});
+
+// ── Avvio ──────────────────────────────────────────────────────────────────
+function caricato() {
+  const el = $('loading-screen');
+  el.style.opacity = '0';
+  setTimeout(() => { el.style.display = 'none'; }, 250);
+}
+
+function leggiSessione() {
+  if (DEMO) return { nome: 'Prova', ruolo: 'admin', abilitato: true };
+  try {
+    const s = JSON.parse(sessionStorage.getItem('gr_session'));
+    if (!s || !s.nome) return null;
+    const perm = JSON.parse(sessionStorage.getItem('gr_permessi') || '{}');
+    // Social va abilitata esplicitamente per ogni operatore (gli admin la vedono sempre).
+    s.abilitato = s.ruolo === 'admin' || perm.moduli?.social?.sezioni?.social === true;
+    return s;
+  } catch (e) { return null; }
+}
+
+function errore(e) {
+  console.error(e);
+  ui.caricato = false;
+  $('sc-corpo').innerHTML = vuoto(e && e.code === 'permission-denied'
+    ? 'Accesso ai dati negato: le regole Firestore per la sezione Social non sono ancora pubblicate.'
+    : 'Non riesco a collegarmi ai dati. Torna alla Hub, rientra e riprova.');
+  caricato();
+}
+
+async function avvia() {
+  hydrateIcons();
+  sessione = leggiSessione();
+  if (!sessione) { $('login-screen').classList.remove('hidden'); return caricato(); }
+  if (!sessione.abilitato) { $('no-access-screen').classList.remove('hidden'); return caricato(); }
+  $('sc-prova').hidden = !DEMO;
+  $('sc-menu').hidden = !admin();
+  disegna();
+  try {
+    dati = await apriDati();
+    await dati.avvia(
+      lista => {
+        contenuti = lista.map(c => L.conId({ ...c, stato: c.stato || 'idea' }));
+        ui.caricato = true;
+        disegna();
+        aggiornaScheda();
+        if (ui.giro) disegnaGiro();
+        caricato();
+      },
+      (mappa, p) => { copertine = mappa; datiProfilo = p || {}; disegna(); },
+      errore);
+  } catch (e) { errore(e); }
+}
+
+avvia();

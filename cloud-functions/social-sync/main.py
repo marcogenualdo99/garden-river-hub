@@ -1,0 +1,490 @@
+"""Tiene aggiornata la sezione Social della Hub.
+
+A ogni giro (Cloud Scheduler, v. README):
+  1. importa dalla cartella Drive il piano del lunedi' (proposte e idee nuove);
+  2. legge da Meta (Graph API) profilo, ultimi post, copertine e numeri di
+     Instagram e Facebook;
+  3. aggiorna TikTok con i dati scritti nello stesso file del lunedi'.
+Ogni parte e' indipendente: se una non e' configurata o fallisce, le altre vanno.
+
+Regole: non cancella mai niente e non riscrive testi, scene o note fatte nella
+Hub. Un contenuto "pronto" o "programmato" che risulta uscito diventa
+"pubblicato" invece di comparire due volte.
+
+Variabili d'ambiente di runtime:
+  SOCIAL_SYNC_TOKEN  (obbligatoria) segreto condiviso con Cloud Scheduler
+  DRIVE_CARTELLA     (opzionale)    id della cartella Drive del piano
+  META_TOKEN         (opzionale)    token dell'utente di sistema Meta
+  IG_USER_ID         (opzionale)    default: account Garden River
+  FB_PAGE_ID         (opzionale)    default: pagina Garden River
+  GRAPH_VERSION      (opzionale)    default: v24.0
+"""
+
+import base64
+import hmac
+import io
+import json
+import os
+import re
+import unicodedata
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
+
+import functions_framework
+import requests
+
+IG_USER_ID = os.environ.get('IG_USER_ID', '17841405577400557')
+FB_PAGE_ID = os.environ.get('FB_PAGE_ID', '1917047915177027')
+GRAPH = 'https://graph.facebook.com/' + os.environ.get('GRAPH_VERSION', 'v24.0')
+ROMA = ZoneInfo('Europe/Rome')
+QUANTI = 40   # ultimi post da controllare a ogni giro
+
+
+# ── Meta e immagini ────────────────────────────────────────────────────────
+def graph(percorso, token, **parametri):
+    # Il token va nell'intestazione: cosi' non finisce negli URL dei log.
+    r = requests.get(f'{GRAPH}/{percorso}', params=parametri,
+                     headers={'Authorization': f'Bearer {token}'}, timeout=30)
+    dati = r.json()
+    if r.status_code != 200:
+        raise RuntimeError(f"Meta {percorso}: {dati.get('error', {}).get('message', r.status_code)}")
+    return dati
+
+
+def immagine(url, largo):
+    """Scarica un'immagine di Meta e la rimpicciolisce: sta in un documento Firestore."""
+    host = urlparse(url or '').hostname or ''
+    if not url or not url.startswith('https://') or not host.endswith(('.cdninstagram.com', '.fbcdn.net')):
+        return None
+    from PIL import Image
+    r = requests.get(url, timeout=30)
+    r.raise_for_status()
+    img = Image.open(io.BytesIO(r.content)).convert('RGB')
+    if img.width > largo:
+        img = img.resize((largo, round(img.height * largo / img.width)))
+    out = io.BytesIO()
+    img.save(out, 'JPEG', quality=62)
+    return 'data:image/jpeg;base64,' + base64.b64encode(out.getvalue()).decode()
+
+
+# ── Funzioni pure ──────────────────────────────────────────────────────────
+def shortcode_di(permalink):
+    m = re.search(r'/(?:reel|p|tv)/([\w-]+)', permalink or '')
+    return m.group(1) if m else None
+
+
+def inizio(testo):
+    """Prima riga ridotta a lettere e numeri, per riconoscere lo stesso post."""
+    riga = (testo or '').strip().split('\n')[0].lower()
+    return re.sub(r'[\W_]+', '', riga)[:40]
+
+
+def quando(istante):
+    d = datetime.strptime(istante, '%Y-%m-%dT%H:%M:%S%z').astimezone(ROMA)
+    return d.strftime('%Y-%m-%d'), d.strftime('%H:%M')
+
+
+def titolo_da(testo):
+    riga = re.sub(r'\s+', ' ', re.sub(r'[\U0001F000-\U0001FAFF☀-➿️⁣]', '',
+                                      (testo or '').split('\n')[0])).strip()
+    return (riga[:59].rstrip() + '…') if len(riga) > 60 else riga or 'Post senza testo'
+
+
+def previsto(contenuti, testo, giorno):
+    """Il contenuto preparato nella Hub che corrisponde a un post appena uscito."""
+    chiave = inizio(testo)
+    if not chiave:
+        return None
+    for cid, c in contenuti.items():
+        in_uscita = c.get('stato') in ('pronto', 'programmato') or (c.get('stato') == 'da_girare' and c.get('esito') == 'tenuta')
+        if not in_uscita or c.get('tipo') == 'storia' or not c.get('data'):
+            continue
+        scarto = abs((date.fromisoformat(c['data']) - date.fromisoformat(giorno)).days)
+        if scarto <= 2 and inizio(c.get('didascalia')) == chiave:
+            return cid
+    return None
+
+
+def nuovo_contenuto(post, adesso):
+    giorno, ora = quando(post['timestamp'])
+    tipo_media = post.get('media_type')
+    video = tipo_media == 'VIDEO'
+    return {
+        'titolo': titolo_da(post.get('caption')), 'stato': 'pubblicato', 'data': giorno, 'ora': ora,
+        'formato': 'Reel' if video else 'Carosello' if tipo_media == 'CAROUSEL_ALBUM' else 'Foto',
+        'tipo': 'reel' if video else 'post', 'carosello': tipo_media == 'CAROUSEL_ALBUM',
+        'didascalia': post.get('caption') or '', 'permalink': post.get('permalink') or '',
+        'pilastro': '', 'fattibilita': '', 'chi': '', 'copertinaTesto': '', 'video': '', 'nota': '',
+        'scene': [], 'metriche': {}, 'piattaforme': ['instagram'],
+        'origine': 'storico', 'creato': adesso, 'aggiornato': adesso,
+    }
+
+
+# ── Piano del lunedi' (file JSON nella cartella Drive) ─────────────────────
+TESTI = ('titolo', 'formato', 'pilastro', 'fattibilita', 'didascalia', 'perche', 'ispirazione_account',
+         'primi_secondi', 'girare', 'testo_schermo', 'durata', 'attrezzatura', 'montaggio', 'nota', 'revisione')
+
+
+def stringa(v, massimo=5000):
+    return v.strip()[:massimo] if isinstance(v, str) else ''
+
+
+def data_da_giorno(settimana, giorno):
+    """'Martedì 8/12' nella settimana del 2026-12-07 -> '2026-12-08'. '' se non c'e' un giorno."""
+    m = re.search(r'(\d{1,2})/(\d{1,2})', giorno or '')
+    if not m:
+        return ''
+    lunedi = date.fromisoformat(settimana)
+    for anno in (lunedi.year, lunedi.year + 1):
+        try:
+            d = date(anno, int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            continue
+        if 0 <= (d - lunedi).days <= 7:
+            return d.isoformat()
+    return ''
+
+
+def scene_da(script):
+    scene = []
+    for riga in stringa(script).split('\n'):
+        p = [x.strip() for x in riga.split('|')]
+        if len(p) >= 4:
+            scene.append({'sid': f's{len(scene)}', 'tempo': p[0], 'vede': p[1], 'dice': p[2],
+                          'scritta': ' | '.join(p[3:]), 'luogo': '', 'fatto': False})
+    return scene
+
+
+def proposta_da(riga, origine, adesso):
+    """Una riga del piano o della banca -> (id, contenuto). None se non e' valida."""
+    if not isinstance(riga, dict) or not stringa(riga.get('titolo')):
+        return None
+    c = {k: stringa(riga.get(k)) for k in TESTI}
+    if origine == 'piano':
+        settimana = stringa(riga.get('settimana'))
+        ordine = riga.get('ordine')
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', settimana) or not isinstance(ordine, int):
+            return None
+        cid = f'piano_{settimana}_{ordine}'
+        c['data'] = data_da_giorno(settimana, riga.get('giorno'))
+        c['settimana'] = settimana
+    else:
+        if not re.fullmatch(r'b\d{1,4}', stringa(riga.get('id'))):
+            return None
+        cid = 'banca_' + riga['id'].strip()
+        c['data'] = ''
+    url = stringa(riga.get('ispirazione_url'), 500)
+    c['ispirazione_url'] = url if url.startswith('https://') else ''
+    for k in ('ispirazione_views', 'ispirazione_x'):
+        if isinstance(riga.get(k), (int, float)):
+            c[k] = riga[k]
+    c.update(stato='idea', ora=stringa(riga.get('ora'), 5) or '20:00', scene=scene_da(riga.get('script')),
+             metriche={}, piattaforme=['instagram'], tipo='reel', origine=origine, creato=adesso, aggiornato=adesso)
+    return cid, c
+
+
+def importa_piano(db, contenuti, piano, adesso):
+    """Aggiunge solo le proposte che mancano: quelle gia' presenti non si toccano."""
+    n = 0
+    for chiave, origine in (('piano', 'piano'), ('banca', 'banca')):
+        for riga in piano.get(chiave) or []:
+            p = proposta_da(riga, origine, adesso)
+            if not p or p[0] in contenuti:
+                continue
+            db.collection('social_contenuti').document(p[0]).set(p[1])
+            contenuti[p[0]] = p[1]
+            n += 1
+    return n
+
+
+# ── TikTok (dati nel file del lunedi') ─────────────────────────────────────
+def piano_lettere(testo):
+    senza = unicodedata.normalize('NFD', (testo or '').lower())
+    return re.sub(r'[\W_]+', '', ''.join(c for c in senza if not unicodedata.combining(c)))
+
+
+def stesso_video(c, testo_tiktok):
+    """TikTok unisce la didascalia in una riga: si confronta la prima riga della Hub con l'inizio."""
+    testo = (c.get('testi') or {}).get('tiktok') or c.get('didascalia') or ''
+    a, b = piano_lettere(testo.strip().split('\n')[0])[:40], piano_lettere(testo_tiktok)
+    return bool(a) and (b.startswith(a) if len(a) >= 12 else a == b)
+
+
+def importa_tiktok(db, contenuti, tiktok, adesso):
+    n = 0
+    col = db.collection('social_contenuti')
+    for v in tiktok.get('video') or []:
+        m = re.search(r'/video/(\d+)', stringa(v.get('url'), 500))
+        giorno = stringa(v.get('data'), 10)
+        if not m or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', giorno):
+            continue
+        vid = m.group(1)
+        url = v['url'].split('?')[0]
+        numeri = {k: int(v[k]) for k in ('views', 'likes', 'comments', 'shares') if isinstance(v.get(k), (int, float))}
+        cid = next((i for i, c in contenuti.items() if (c.get('permalinkTk') or '').endswith('/video/' + vid)), None) or (f'tt_{vid}' if f'tt_{vid}' in contenuti else None)
+        if not cid:
+            cid = next((i for i, c in contenuti.items()
+                        if c.get('data') and c.get('stato') in ('pubblicato', 'pronto', 'programmato')
+                        and not c.get('permalinkTk') and abs((date.fromisoformat(c['data']) - date.fromisoformat(giorno)).days) <= 1
+                        and stesso_video(c, v.get('didascalia'))), None)
+        if cid:
+            c = contenuti[cid]
+            piattaforme = c.get('piattaforme') or ['instagram']
+            campi = {}
+            if 'tiktok' not in piattaforme:
+                campi['piattaforme'] = piattaforme + ['tiktok']
+            if c.get('permalinkTk') != url:
+                campi['permalinkTk'] = url
+            if numeri != c.get('metricheTk'):
+                campi['metricheTk'] = numeri
+            if c.get('stato') != 'pubblicato':
+                campi['stato'] = 'pubblicato'
+            if campi:
+                col.document(cid).update(campi)
+                c.update(campi)
+                n += 1
+        else:
+            testo = stringa(v.get('didascalia'))
+            nuovo = {'titolo': titolo_da(testo), 'stato': 'pubblicato', 'data': giorno, 'ora': stringa(v.get('ora'), 5),
+                     'formato': 'Reel', 'tipo': 'reel', 'didascalia': testo, 'permalinkTk': url, 'scene': [],
+                     'metriche': {}, 'metricheTk': numeri, 'piattaforme': ['tiktok'], 'origine': 'storico',
+                     'creato': adesso, 'aggiornato': adesso}
+            col.document(f'tt_{vid}').set(nuovo)
+            contenuti[f'tt_{vid}'] = nuovo
+            n += 1
+    profilo = {}
+    if stringa(tiktok.get('username'), 60):
+        profilo['username'] = tiktok['username'].strip().lstrip('@')
+    if isinstance(tiktok.get('follower'), (int, float)):
+        profilo['follower'] = int(tiktok['follower'])
+    if profilo:
+        db.collection('social_copertine').document('_profilo').set({'tiktok': profilo}, merge=True)
+    return n
+
+
+def file_del_lunedi(cartella):
+    """I file hub-social-AAAA-MM-GG.json della cartella, dal piu' vecchio (ultimi 8)."""
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    if not re.fullmatch(r'[\w-]+', cartella):
+        raise RuntimeError('DRIVE_CARTELLA non e\' un id di cartella')
+    credenziali, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/drive.readonly'])
+    sessione = AuthorizedSession(credenziali)
+    base = 'https://www.googleapis.com/drive/v3/files'
+    r = sessione.get(base, timeout=30, params={
+        'q': f"'{cartella}' in parents and trashed = false and name contains 'hub-social-'",
+        'fields': 'files(id,name,size)', 'pageSize': 100,
+        'supportsAllDrives': 'true', 'includeItemsFromAllDrives': 'true'})
+    r.raise_for_status()
+    scelti = sorted((f for f in r.json().get('files', []) if f['name'].endswith('.json') and int(f.get('size', 0)) < 1_000_000),
+                    key=lambda f: f['name'])[-8:]
+    out = []
+    for f in scelti:
+        try:
+            d = sessione.get(f"{base}/{f['id']}", params={'alt': 'media'}, timeout=30)
+            d.raise_for_status()
+            dati = json.loads(d.content.decode('utf-8-sig'))
+            if isinstance(dati, dict):
+                out.append(dati)
+        except Exception as e:  # un file scritto male non blocca gli altri
+            print(f"File {f['name']} non letto: {e}")
+    return out
+
+
+# ── Sincronizzazione ───────────────────────────────────────────────────────
+def sincronizza_post(db, posts, numeri_di, scarica, adesso):
+    """posts: media di Instagram, dal piu' recente. Restituisce (contenuti, conteggi)."""
+    contenuti = {d.id: d.to_dict() for d in db.collection('social_contenuti').stream()}
+    per_codice = {shortcode_di(c.get('permalink')): cid for cid, c in contenuti.items() if shortcode_di(c.get('permalink'))}
+    conti = {'aggiornati': 0, 'collegati': 0, 'nuovi': 0, 'copertine': 0}
+
+    for post in posts:
+        codice = post.get('shortcode') or shortcode_di(post.get('permalink'))
+        if not codice or not re.fullmatch(r'[\w-]+', codice):
+            continue
+        numeri = {'likes': post.get('like_count'), 'comments': post.get('comments_count'), **numeri_di(post)}
+        numeri = {k: v for k, v in numeri.items() if v is not None}
+        cid = per_codice.get(codice) or (f'ig_{codice}' if f'ig_{codice}' in contenuti else None)
+        collegato = False
+
+        if not cid:
+            giorno, ora = quando(post['timestamp'])
+            cid = previsto(contenuti, post.get('caption'), giorno)
+            if cid:
+                campi = {'stato': 'pubblicato', 'data': giorno, 'ora': ora,
+                         'permalink': post.get('permalink') or '', 'aggiornato': adesso}
+                db.collection('social_contenuti').document(cid).update(campi)
+                contenuti[cid].update(campi)
+                collegato = True
+                conti['collegati'] += 1
+
+        rif_contenuto = db.collection('social_contenuti')
+        if cid:
+            unite = {**(contenuti[cid].get('metriche') or {}), **numeri}
+            if unite != (contenuti[cid].get('metriche') or {}):
+                rif_contenuto.document(cid).update({'metriche': unite})
+                contenuti[cid]['metriche'] = unite
+                conti['aggiornati'] += 1
+        else:
+            cid = f'ig_{codice}'
+            contenuti[cid] = {**nuovo_contenuto(post, adesso), 'metriche': numeri}
+            rif_contenuto.document(cid).set(contenuti[cid])
+            conti['nuovi'] += 1
+
+        # La copertina caricata a mano resta; quella vera la sostituisce solo
+        # nel momento in cui il contenuto risulta uscito.
+        rif = db.collection('social_copertine').document(cid)
+        if collegato or not rif.get().exists:
+            url = post.get('thumbnail_url') if post.get('media_type') == 'VIDEO' else post.get('media_url') or post.get('thumbnail_url')
+            try:
+                img = scarica(url, 480)
+            except Exception as e:  # una copertina mancata non ferma il giro
+                print(f'Copertina {codice} non scaricata: {type(e).__name__}')
+                img = None
+            if img:
+                rif.set({'img': img})
+                conti['copertine'] += 1
+    return contenuti, conti
+
+
+def sincronizza_facebook(db, contenuti, posts_fb):
+    """Segna su quali contenuti c'e' anche il post di Facebook, con i suoi numeri."""
+    n = 0
+    for post in posts_fb:
+        if not post.get('message'):
+            continue
+        giorno, _ = quando(post['created_time'])
+        chiave = inizio(post['message'])
+        for cid, c in contenuti.items():
+            if c.get('stato') != 'pubblicato' or c.get('data') != giorno or inizio(c.get('didascalia')) != chiave:
+                continue
+            piattaforme = c.get('piattaforme') or ['instagram']
+            numeri = {
+                'likes': post.get('reactions', {}).get('summary', {}).get('total_count', 0),
+                'comments': post.get('comments', {}).get('summary', {}).get('total_count', 0),
+                'shares': post.get('shares', {}).get('count', 0),
+            }
+            campi = {}
+            if 'facebook' not in piattaforme:
+                campi['piattaforme'] = piattaforme + ['facebook']
+            # Facebook crea a volte due post gemelli: resta quello piu' seguito.
+            if numeri['likes'] >= (c.get('metricheFb') or {}).get('likes', -1) and numeri != c.get('metricheFb'):
+                campi['metricheFb'] = numeri
+            if campi:
+                db.collection('social_contenuti').document(cid).update(campi)
+                c.update(campi)
+                n += 1
+            break
+    return n
+
+
+def profilo_instagram(token, scarica):
+    p = graph(IG_USER_ID, token, fields='username,name,biography,website,followers_count,follows_count,media_count,profile_picture_url')
+    dati = {'username': p.get('username'), 'nome': p.get('name'), 'bio': p.get('biography'),
+            'follower': p.get('followers_count'), 'seguiti': p.get('follows_count'), 'post': p.get('media_count')}
+    dati['avatar'] = scarica(p.get('profile_picture_url'), 200)
+    try:
+        ora = datetime.now(timezone.utc)
+        v = graph(f'{IG_USER_ID}/insights', token, metric='views', period='day', metric_type='total_value',
+                  since=int((ora - timedelta(days=30)).timestamp()), until=int(ora.timestamp()))
+        dati['visualizzazioni30'] = v['data'][0]['total_value']['value']
+    except Exception as e:
+        print(f'Visualizzazioni del profilo non disponibili: {e}')
+    return {k: v for k, v in dati.items() if v is not None}
+
+
+def profilo_facebook(token, scarica):
+    p = graph(FB_PAGE_ID, token, fields='name,followers_count,cover{source}')
+    dati = {'nome': p.get('name'), 'follower': p.get('followers_count'),
+            'copertina': scarica((p.get('cover') or {}).get('source'), 750)}
+    return {k: v for k, v in dati.items() if v is not None}
+
+
+def aggiorna_meta(db, token, adesso):
+    posts = graph(f'{IG_USER_ID}/media', token, limit=QUANTI,
+                  fields='shortcode,caption,media_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count')['data']
+
+    def numeri_di(post):
+        try:
+            r = graph(f"{post['id']}/insights", token, metric='views,saved,shares')
+        except Exception as e:  # alcuni post non hanno tutte le statistiche
+            print(f"Numeri di {post.get('shortcode')} non disponibili: {e}")
+            return {}
+        nomi = {'views': 'views', 'saved': 'saves', 'shares': 'shares'}
+        return {nomi[x['name']]: x['values'][0]['value'] for x in r['data'] if x['name'] in nomi}
+
+    contenuti, conti = sincronizza_post(db, posts, numeri_di, immagine, adesso)
+
+    profilo = {'aggiornato': adesso, 'instagram': profilo_instagram(token, immagine)}
+    try:
+        token_pagina = graph(FB_PAGE_ID, token, fields='access_token').get('access_token', token)
+        profilo['facebook'] = profilo_facebook(token_pagina, immagine)
+        fb = graph(f'{FB_PAGE_ID}/published_posts', token_pagina, limit=QUANTI,
+                   fields='message,created_time,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)')['data']
+        conti['facebook'] = sincronizza_facebook(db, contenuti, fb)
+    except Exception as e:  # Instagram si aggiorna anche se Facebook non risponde
+        print(f'Facebook non aggiornato: {e}')
+        conti['facebook'] = 'errore'
+
+    # merge: link, indirizzo e storie in evidenza (che Meta non fornisce) restano.
+    db.collection('social_copertine').document('_profilo').set(profilo, merge=True)
+    return conti
+
+
+def esegui(db, token, cartella):
+    adesso = int(datetime.now(timezone.utc).timestamp() * 1000)
+    conti, errori = {}, []
+
+    def prova(nome, fn):
+        try:
+            fn()
+        except Exception as e:  # una parte che fallisce non ferma le altre
+            print(f'{nome} non aggiornato: {e}')
+            errori.append(f'{nome}: {e}')
+
+    def tutti():
+        return {d.id: d.to_dict() for d in db.collection('social_contenuti').stream()}
+
+    files = []
+
+    def piano():
+        files.extend(file_del_lunedi(cartella))
+        contenuti = tutti()
+        conti['proposte'] = sum(importa_piano(db, contenuti, f, adesso) for f in files)
+
+    def tiktok():
+        recenti = [f['tiktok'] for f in files if isinstance(f.get('tiktok'), dict)]
+        if recenti:
+            conti['tiktok'] = importa_tiktok(db, tutti(), recenti[-1], adesso)
+
+    if cartella:
+        prova('Piano', piano)
+    if token:
+        prova('Meta', lambda: conti.update(aggiorna_meta(db, token, adesso)))
+    # Dopo Instagram: i video usciti anche li' si uniscono invece di raddoppiare.
+    prova('TikTok', tiktok)
+    return conti, errori
+
+
+@functions_framework.http
+def social_sync(request):
+    segreto = os.environ.get('SOCIAL_SYNC_TOKEN', '').strip()
+    ricevuto = request.headers.get('X-Sync-Token', '')
+    intestazioni = {'Content-Type': 'application/json'}
+    if not segreto or not hmac.compare_digest(ricevuto, segreto):
+        return (json.dumps({'ok': False, 'errore': 'non autorizzato'}), 403, intestazioni)
+    token = os.environ.get('META_TOKEN', '').strip()
+    cartella = os.environ.get('DRIVE_CARTELLA', '').strip()
+    if not token and not cartella:
+        return (json.dumps({'ok': False, 'errore': 'configura META_TOKEN o DRIVE_CARTELLA'}), 500, intestazioni)
+    try:
+        from google.cloud import firestore
+        conti, errori = esegui(firestore.Client(), token, cartella)
+        print(f'Social aggiornati: {conti}')
+        # Con un errore la risposta e' 500: cosi' Cloud Scheduler lo segnala.
+        return (json.dumps({'ok': not errori, 'errori': errori, **conti}), 500 if errori else 200, intestazioni)
+    except Exception as e:
+        print(f'Errore aggiornamento social: {e}')
+        return (json.dumps({'ok': False, 'errore': str(e)}), 500, intestazioni)

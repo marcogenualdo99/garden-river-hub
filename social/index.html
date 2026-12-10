@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Social · Garden River</title>
+<link rel="apple-touch-icon" href="../logo-hub-app.jpg">
+<link rel="icon" type="image/png" href="../logo-hub-app.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/mobile-leggero.css?v=15">
+<link rel="stylesheet" href="social.css?v=15">
+<link rel="stylesheet" href="anteprime.css?v=15">
+<script src="../assets/safe-area.js?v=1"></script>
+<script src="../assets/icons.js?v=1796700000"></script>
+<script src="../assets/avvisi-app.js?v=3" defer></script>
+<script src="../assets/menu-anim.js?v=1" defer></script>
+<script type="module" src="social.js?v=15"></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Social">
+<meta name="mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<div id="loading-screen" style="position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .25s">
+  <div style="width:34px;height:34px;border:3px solid var(--gray-100);border-top-color:var(--green-700);border-radius:50%;animation:gr-spin .8s linear infinite"></div>
+</div>
+<style>@keyframes gr-spin{to{transform:rotate(360deg)}}</style>
+<script>
+// Se un file non si carica, il modulo non parte e la rotellina resterebbe per sempre.
+setTimeout(function () {
+  var el = document.getElementById('loading-screen');
+  if (!el || el.style.display === 'none' || el.style.opacity === '0') return;
+  el.innerHTML = '<div style="text-align:center;padding:24px;max-width:320px"><p style="margin:0 0 16px">La pagina non si è aperta. Controlla la connessione e ricarica.</p><button type="button" class="btn-primary" onclick="location.reload()">Ricarica</button></div>';
+}, 15000);
+</script>
+
+<div id="login-screen" class="login-screen hidden">
+  <img class="login-logo" alt="Garden Hub" src="../logo-login.png" onerror="this.style.display='none'">
+  <div class="login-title">Social</div>
+  <div class="login-sub">Centro Vacanze Garden River</div>
+  <div class="login-card" style="text-align:center">
+    <p style="font-size:14px;color:var(--gray-700);line-height:1.6;margin-bottom:20px">L'accesso a questa app è gestito dalla <strong>Hub Garden River</strong>.<br>Accedi da lì per entrare qui.</p>
+    <button class="btn-primary" onclick="location.href='../'">Vai alla Hub</button>
+  </div>
+</div>
+<div id="no-access-screen" class="login-screen hidden">
+  <img class="login-logo" alt="Garden Hub" src="../logo-login.png" onerror="this.style.display='none'">
+  <div class="login-title">Social</div>
+  <div class="login-sub">Centro Vacanze Garden River</div>
+  <div class="login-card" style="text-align:center">
+    <p style="font-size:14px;color:var(--gray-700);line-height:1.6;margin-bottom:20px">Il tuo profilo non ha permessi per usare questa app.<br>Chiedi all'amministratore di abilitarti dalla Hub.</p>
+    <button class="btn-primary" onclick="location.href='../'">Torna alla Hub</button>
+  </div>
+</div>
+
+<div class="app-shell">
+
+<!-- ══ NAVIGAZIONE — sidebar (desktop), rail a icone (tablet), drawer (mobile) ══
+     Stessa struttura a tre livelli di Hub, Calendario, Bici, Pulizie e
+     Manutenzione (v. assets/theme.css), riusata identica qui. ══ -->
+<div class="nav-zone">
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <img src="../logo-hub-app.jpg" alt="Garden Hub" onerror="this.style.display='none'">
+    <div>
+      <div class="sidebar-brand-title">Garden River</div>
+      <div class="sidebar-brand-sub">Social</div>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Menu</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../"><span data-icon="HOME"></span>Home</a>
+      <a class="nav-item" href="../calendario/"><span data-icon="CALENDAR"></span>Calendario</a>
+      <a class="nav-item" href="../alloggi/"><span data-icon="ALLOGGI"></span>Pulizie</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Ristorazione</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../magazzino/"><span data-icon="MAGAZZINO"></span>Magazzino</a>
+      <a class="nav-item" href="../conti/"><span data-icon="CONTI"></span>Conti</a>
+      <a class="nav-item" href="../ristorazione/staff.html"><span data-icon="RISTORAZIONE"></span>Ristorazione</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Servizi</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../bici/"><span data-icon="BICI"></span>Bici</a>
+      <a class="nav-item" href="../spiaggia/"><span data-icon="SPIAGGIA"></span>Spiaggia</a>
+      <a class="nav-item" href="../navetta/"><span data-icon="NAVETTA"></span>Navetta</a>
+      <a class="nav-item" href="../manutenzione/"><span data-icon="MANUTENZIONE"></span>Manutenzione</a>
+      <a class="nav-item" href="../area-ospite/gestione.html"><span data-icon="ANIMAZIONE"></span>Area ospite</a>
+      <a class="nav-item active" href="./"><span data-icon="SOCIAL"></span>Social</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Scuole</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../mense/"><span data-icon="MENSE"></span>Mense</a>
+    </div>
+  </div>
+
+  <div class="sidebar-spacer"></div>
+  <a class="nav-item nav-item-exit" onclick="doLogout()"><span data-icon="LOGOUT"></span>Esci</a>
+</aside>
+
+<aside class="rail" id="rail">
+  <a class="rail-item" href="../"><span data-icon="HOME"></span><span>Home</span></a>
+  <a class="rail-item" href="../calendario/"><span data-icon="CALENDAR"></span><span>Cal.</span></a>
+  <a class="rail-item" href="../alloggi/"><span data-icon="ALLOGGI"></span><span>Pulizie</span></a>
+  <a class="rail-item" href="../magazzino/"><span data-icon="MAGAZZINO"></span><span>Magaz.</span></a>
+  <a class="rail-item" href="../conti/"><span data-icon="CONTI"></span><span>Conti</span></a>
+  <a class="rail-item" href="../ristorazione/staff.html"><span data-icon="RISTORAZIONE"></span><span>Rist.</span></a>
+  <a class="rail-item" href="../bici/"><span data-icon="BICI"></span><span>Bici</span></a>
+  <a class="rail-item" href="../spiaggia/"><span data-icon="SPIAGGIA"></span><span>Spiag.</span></a>
+  <a class="rail-item" href="../navetta/"><span data-icon="NAVETTA"></span><span>Navetta</span></a>
+  <a class="rail-item" href="../manutenzione/"><span data-icon="MANUTENZIONE"></span><span>Manut.</span></a>
+  <a class="rail-item" href="../mense/"><span data-icon="MENSE"></span><span>Mense</span></a>
+  <a class="rail-item active" href="./"><span data-icon="SOCIAL"></span><span>Social</span></a>
+  <div class="rail-spacer"></div>
+  <a class="rail-item" onclick="doLogout()"><span data-icon="LOGOUT"></span><span>Esci</span></a>
+</aside>
+</div>
+
+<div class="drawer-overlay" id="drawer-overlay" onclick="toggleDrawer(false)"></div>
+<div class="drawer" id="drawer">
+  <div class="sidebar-brand">
+    <img src="../logo-hub-app.jpg" alt="Garden Hub" onerror="this.style.display='none'">
+    <div>
+      <div class="sidebar-brand-title">Garden River</div>
+      <div class="sidebar-brand-sub">Social</div>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Menu</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../"><span data-icon="HOME"></span>Home</a>
+      <a class="nav-item" href="../calendario/"><span data-icon="CALENDAR"></span>Calendario</a>
+      <a class="nav-item" href="../alloggi/"><span data-icon="ALLOGGI"></span>Pulizie</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Ristorazione</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../magazzino/"><span data-icon="MAGAZZINO"></span>Magazzino</a>
+      <a class="nav-item" href="../conti/"><span data-icon="CONTI"></span>Conti</a>
+      <a class="nav-item" href="../ristorazione/staff.html"><span data-icon="RISTORAZIONE"></span>Ristorazione</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Servizi</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../bici/"><span data-icon="BICI"></span>Bici</a>
+      <a class="nav-item" href="../spiaggia/"><span data-icon="SPIAGGIA"></span>Spiaggia</a>
+      <a class="nav-item" href="../navetta/"><span data-icon="NAVETTA"></span>Navetta</a>
+      <a class="nav-item" href="../manutenzione/"><span data-icon="MANUTENZIONE"></span>Manutenzione</a>
+      <a class="nav-item" href="../area-ospite/gestione.html"><span data-icon="ANIMAZIONE"></span>Area ospite</a>
+      <a class="nav-item active" href="./"><span data-icon="SOCIAL"></span>Social</a>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)"><span>Scuole</span><span data-icon="CHEVRON"></span></button>
+    <div class="nav-group-items">
+      <a class="nav-item" href="../mense/"><span data-icon="MENSE"></span>Mense</a>
+    </div>
+  </div>
+  <div class="sidebar-spacer"></div>
+  <a class="nav-item nav-item-exit" onclick="doLogout()"><span data-icon="LOGOUT"></span>Esci</a>
+</div>
+
+<div class="main-col">
+
+<header class="top-bar sc-testata">
+  <div class="sc-testata-in">
+    <button class="hamburger" onclick="toggleDrawer(true)" title="Menu" aria-label="Apri il menu"><span data-icon="HAMBURGER"></span></button>
+    <h1 class="sc-titolo">Social</h1>
+    <nav class="sc-tabs" id="sc-tabs" aria-label="Viste"></nav>
+    <div class="sc-testata-azioni">
+      <span class="sc-prova" id="sc-prova" hidden>Prova: non salva</span>
+      <details class="sc-menu" id="sc-menu" hidden>
+        <summary aria-label="Altre azioni"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+        <div><button data-act="importa">Importa da file</button></div>
+      </details>
+      <button class="sc-btn" data-act="nuovo" aria-label="Nuovo contenuto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuovo</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="sc-pagina">
+  <div id="sc-corpo"></div>
+</main>
+
+</div>
+</div>
+
+<div id="scheda" role="dialog" aria-modal="true" aria-label="Contenuto">
+  <div class="sc-foglio">
+    <div class="sc-foglio-testa">
+      <input id="scheda-titolo" data-campo="titolo" placeholder="Titolo del contenuto" aria-label="Titolo" autocomplete="off">
+      <button class="sc-btn bordo" data-act="chiudi-scheda" aria-label="Chiudi"><span data-icon="CLOSE"></span></button>
+    </div>
+    <nav class="sc-fasi" id="scheda-fasi" aria-label="Fase di lavorazione"></nav>
+    <div id="scheda-corpo"></div>
+    <div class="sc-foglio-piede">
+      <button class="sc-link" id="scheda-elimina" data-act="elimina-scheda">Elimina</button>
+      <button class="sc-link" id="scheda-scarta" data-act="scarta-scheda">Scarta</button>
+      <div id="scheda-avanza"></div>
+      <span id="scheda-stato" role="status"></span>
+      <button class="sc-btn" data-act="chiudi-scheda">Fatto</button>
+    </div>
+  </div>
+</div>
+
+<div id="giro" role="dialog" aria-modal="true" aria-labelledby="giro-titolo">
+  <div class="sc-foglio">
+    <div class="sc-foglio-testa">
+      <h2 id="giro-titolo">Giro adesso</h2>
+      <button class="sc-btn bordo" data-act="chiudi-giro" aria-label="Chiudi"><span data-icon="CLOSE"></span></button>
+    </div>
+    <div class="sc-avanzamento" id="giro-conta"></div>
+    <div id="giro-corpo"></div>
+  </div>
+</div>
+
+<input type="file" id="file-import" accept="application/json,.json" hidden>
+<div class="sc-toast" id="toast" role="status"></div>
+</body>
+</html>
