@@ -1,9 +1,9 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=22';
-import * as S from './scheda.js?v=22';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=22';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=22';
+import * as L from './logica.js?v=23';
+import * as S from './scheda.js?v=23';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=23';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=23';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -33,7 +33,7 @@ const ui = {
   tutteRighe: false,
   campagna: 'tutte',
   adsLivello: 'campagne',
-  adsPeriodo: 'totale',
+  adsPeriodo: 'ultimi30',
   adsDentro: null,       // { campagna } oppure { gruppo }: filtro come in Gestione inserzioni
   adsOrdine: 'spesa',
   caricato: false,
@@ -620,7 +620,7 @@ function tabellaAds(lista) {
 
   const d = ui.adsDentro;
   const scelto = d && (d.gruppo ? lista.flatMap(c => c.gruppi || []).find(g => g.id === d.gruppo) : lista.find(c => c.id === d.campagna));
-  return `${barra(segmenti('ads-livello', livello, LIVELLI, 'Livello'), segmenti('ads-periodo', p, [['totale', 'Totale'], ['ultimi30', '30 giorni'], ['ultimi7', '7 giorni']], 'Periodo'))}
+  return `${barra(segmenti('ads-livello', livello, LIVELLI, 'Livello'))}
     ${scelto ? `<p class="sc-filtro-ads">Solo ${d.gruppo ? 'il gruppo' : 'la campagna'} «${esc(scelto.nome)}» <button class="sc-link" data-act="ads-tutto">Togli il filtro</button></p>` : ''}
     <div class="sc-card sc-meta"><table>
       <tr><th>${LIVELLI.find(l => l[0] === livello)[1]}</th>${colonne.map(([k, t]) => `<th aria-sort="${k === ordine[0] ? (verso > 0 ? 'ascending' : 'descending') : 'none'}"><button data-act="ads-ordine" data-v="${k}">${t}</button></th>`).join('')}</tr>
@@ -654,6 +654,18 @@ function proposta() {
     <div class="sc-partenza">${voce(r.c, r.c.data ? esc(L.dataBreve(r.c.data)) : '')}</div></div>`;
 }
 
+// Il periodo scritto per esteso. Meta, per gli ultimi 30 e 7 giorni, si ferma a ieri.
+function periodoAds(viste) {
+  const letto = L.isoDi(new Date(campagne.aggiornato));
+  const scritto = iso => new Date(iso + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (ui.adsPeriodo === 'totale') {
+    const inizio = viste.map(c => c.dal).filter(Boolean).sort()[0];
+    return { titolo: 'Da quando sono partite', date: inizio ? `dal ${scritto(inizio)} al ${scritto(letto)}` : `fino al ${scritto(letto)}` };
+  }
+  const giorni = ui.adsPeriodo === 'ultimi30' ? 30 : 7;
+  return { titolo: `Ultimi ${giorni} giorni`, date: `dal ${scritto(L.piuGiorni(letto, -giorni))} al ${scritto(L.piuGiorni(letto, -1))}` };
+}
+
 function vistaCampagne() {
   const lista = campagne?.campagne || [];
   const errore = campagne?.errore && (campagne.tentato || 0) > (campagne.aggiornato || 0)
@@ -666,13 +678,22 @@ function vistaCampagne() {
   const spesa = viste.reduce((a, c) => a + c[p].spesa, 0);
   const clic = viste.reduce((a, c) => a + c[p].clic, 0);
   const contatti = viste.reduce((a, c) => a + L.indiciAds(c[p]).contatti, 0);
+  // Il costo di un contatto si calcola solo sulle campagne che cercano contatti.
+  const perContatti = viste.filter(c => ['Contatti', 'Vendite', 'Messaggi'].includes(L.OBIETTIVI[c.obiettivo]));
+  const spesaContatti = perContatti.reduce((a, c) => a + c[p].spesa, 0);
+  const loro = perContatti.reduce((a, c) => a + L.indiciAds(c[p]).contatti, 0);
   const riquadro = (nome, valore, sotto) => `<div class="sc-card sc-breve"><small>${nome}</small><b>${valore}</b><span>${sotto}</span></div>`;
   const quando = new Date(campagne.aggiornato).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  return `${errore}${attive.length ? barra(segmenti('campagna', filtro, [['attive', `Attive (${attive.length})`], ['tutte', 'Tutte']], 'Quali campagne')) : '<p class="sc-nota sc-attesa">Nessuna campagna attiva: qui sotto quelle degli ultimi 90 giorni.</p>'}
+  const periodo = periodoAds(viste);
+  const spese = viste.filter(c => c[p].spesa > 0).length;
+  return `${errore}${attive.length ? '' : '<p class="sc-nota sc-attesa">Nessuna campagna attiva: qui sotto quelle degli ultimi 90 giorni.</p>'}
+    ${barra(segmenti('ads-periodo', p, [['ultimi7', '7 giorni'], ['ultimi30', '30 giorni'], ['totale', 'Totale']], 'Periodo'),
+      attive.length ? segmenti('campagna', filtro, [['attive', `Solo attive (${attive.length})`], ['tutte', 'Tutte']], 'Quali campagne') : '')}
+    <p class="sc-periodo"><strong>${periodo.titolo}</strong> ${esc(periodo.date)} · ${spese} ${spese === 1 ? 'campagna ha speso' : 'campagne hanno speso'}</p>
     <div class="sc-breve-riga sc-tre">
-      ${riquadro('Spesa', soldi(spesa), p === 'totale' ? 'da quando sono partite' : p === 'ultimi30' ? 'negli ultimi 30 giorni' : 'negli ultimi 7 giorni')}
+      ${riquadro('Spesa nel periodo', soldi(spesa), viste.length === 1 ? '1 campagna' : `${viste.length} campagne mostrate`)}
+      ${riquadro('Contatti e messaggi', L.num(contatti), loro ? soldi(spesaContatti / loro) + ' l\'uno, nelle campagne per contatti' : 'nessuno nel periodo')}
       ${riquadro('Clic sul link', L.num(clic), clic ? soldi(spesa / clic) + ' l\'uno' : 'nessuno nel periodo')}
-      ${riquadro('Contatti e messaggi', L.num(contatti), contatti ? soldi(spesa / contatti) + ' l\'uno' : 'nessuno misurato')}
     </div>
     ${viste.length ? tabellaAds(viste) + `<h3 class="sc-ris-titolo">Come migliorarle</h3>${viste.map(schedaCampagna).join('')}` : vuoto('Nessuna campagna negli ultimi 90 giorni.')}
     ${attive.length ? '' : proposta()}
