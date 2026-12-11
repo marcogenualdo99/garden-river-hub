@@ -1,8 +1,8 @@
-// La scheda di un contenuto, in tre passi: Scrivi, Gira, Pubblica.
+// La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=27';
-import * as A from './analisi.js?v=27';
-import { sceltaIngrediente } from './analisi-viste.js?v=27';
+import * as L from './logica.js?v=28';
+import * as A from './analisi.js?v=28';
+import { sceltaIngrediente } from './analisi-viste.js?v=28';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -13,25 +13,39 @@ const scelte = (nome, etichetta, valore, opzioni) => `<label class="sc-campo"><s
 const conVuoto = (lista, valore) => [['', '–'], ...[...new Set([...lista, valore].filter(Boolean))].map(x => [x, x])];
 const chiudibile = (id, titolo, aperte, html) => `<details class="sc-parte" data-parte="${id}" ${aperte.has(id) ? 'open' : ''}><summary><h3>${titolo}</h3></summary>${html}</details>`;
 
-export const PASSI = ['Scrivi', 'Gira', 'Pubblica'];
-export const passoDi = stato => stato === 'idea' ? 0 : stato === 'da_girare' ? 1 : 2;
+export const PASSI = ['Idea', 'Script', 'Contenuto', 'Pubblica'];
+// Il passo su cui si apre la scheda.
+export const passoDi = c => c.stato === 'idea' ? (L.scritte(c).length ? 1 : 0)
+  : c.stato === 'da_girare' ? 1 : c.stato === 'pronto' ? 2 : 3;
 
 export function fasi(b, passo) {
-  const arrivato = b.stato === 'pubblicato' ? 3 : passoDi(b.stato);
+  const arrivato = b.stato === 'pubblicato' ? 4 : passoDi(b);
   return PASSI.map((nome, i) => `<button class="${i < arrivato ? 'fatta' : ''} ${i === passo ? 'ora' : ''}" data-act="passo" data-v="${i}" aria-pressed="${i === passo}"><i>${i < arrivato ? ICON('CHECK', 12) : i + 1}</i>${nome}</button>`).join('');
 }
 
-function scrivi(b, aperte) {
-  const scene = b.scene || [];
+const avanti = (passo, testo) => `<div class="sc-azioni"><button class="sc-btn bordo" data-act="passo" data-v="${passo}">${testo}</button></div>`;
+
+function idea(b, aperte) {
   const ispirazione = L.urlSicuro(b.ispirazione_url);
+  return `<div class="sc-form">${area('nota', "L'idea", b.nota, 4, 'Di cosa parla, cosa ricordarsi')}
+      ${scelte('pilastro', 'Argomento', b.pilastro, conVuoto(L.PILASTRI, b.pilastro))}
+      ${scelte('fattibilita', 'Quando si può girare', b.fattibilita, conVuoto(L.FATTIBILITA, b.fattibilita))}
+    </div>
+    ${b.perche || ispirazione ? chiudibile('perche', 'Perché è stata proposta', aperte, `<p class="sc-testo">${esc(b.perche)}</p>
+      ${ispirazione ? `<a class="sc-link" href="${esc(ispirazione)}" target="_blank" rel="noopener">Guarda il video di ${esc(b.ispirazione_account || 'ispirazione')}</a>` : ''}`) : ''}
+    ${avanti(1, 'Scrivi lo script')}`;
+}
+
+function script(b) {
+  const scene = b.scene || [];
   const casella = (s, i, k, etichetta, aiuto) => `<label class="sc-campo"><span>${etichetta}</span><textarea data-scena="${i}" data-k="${k}" rows="3" placeholder="${aiuto}">${esc(s[k])}</textarea></label>`;
-  return `<div class="sc-form">${area('nota', 'Appunti', b.nota, 3, 'Di cosa parla, cosa ricordarsi')}</div>
-    <h3>Lo script</h3>
-    <p class="sc-nota">Dividi il video in scene, una per ogni inquadratura. La scena 1 deve fermare chi scorre nei primi 3 secondi.</p>
+  const girate = scene.filter(s => s.fatto).length;
+  return `<p class="sc-nota">Una scena per ogni inquadratura. La scena 1 deve fermare chi scorre nei primi 3 secondi.${girate ? ` Girate ${girate} di ${scene.length}.` : ''}</p>
     ${scene.map((s, i) => `<div class="sc-scena-form">
       <div class="sc-scena-testa">
         <strong>Scena ${i + 1}</strong>${s.tempo ? `<small>${esc(s.tempo)}</small>` : ''}
-        <span><button class="sc-link" data-act="togli-scena" data-i="${i}">Elimina scena</button></span>
+        <span><button class="sc-link" data-act="gira" data-i="${i}" aria-pressed="${!!s.fatto}">${s.fatto ? 'Girata: annulla' : 'Segna girata'}</button>
+        <button class="sc-link" data-act="togli-scena" data-i="${i}">Elimina scena</button></span>
       </div>
       <div class="sc-tre">
         ${casella(s, i, 'vede', 'Cosa si vede', 'Es. la porta della casetta che si apre')}
@@ -43,24 +57,42 @@ function scrivi(b, aperte) {
       <button class="sc-btn bordo" data-act="aggiungi-scena">${scene.length ? 'Aggiungi scena' : 'Aggiungi la prima scena'}</button>
       ${L.scritte(b).length ? '<button class="sc-link" data-act="copia-copione">Copia lo script</button>' : ''}
     </div>
-    ${b.perche || ispirazione ? chiudibile('perche', 'Perché è stata proposta', aperte, `<p class="sc-testo">${esc(b.perche)}</p>
-      ${ispirazione ? `<a class="sc-link" href="${esc(ispirazione)}" target="_blank" rel="noopener">Guarda il video di ${esc(b.ispirazione_account || 'ispirazione')}</a>` : ''}`) : ''}
-    ${chiudibile('dettagli', 'Dettagli facoltativi', aperte, `<div class="sc-form">
-      ${scelte('pilastro', 'Argomento', b.pilastro, conVuoto(L.PILASTRI, b.pilastro))}
-      ${scelte('fattibilita', 'Quando si può girare', b.fattibilita, conVuoto(L.FATTIBILITA, b.fattibilita))}
-    </div>`)}`;
+    ${avanti(2, 'Vai a video, copertina e testo')}`;
 }
 
-function gira(b) {
-  const scene = b.scene || [];
-  if (!scene.length) return `<div class="sc-vuoto">Non c'è ancora nessuna scena.<div class="sc-azioni centro"><button class="sc-btn" data-act="passo" data-v="0">Scrivi lo script</button></div></div>`;
-  return `<p class="sc-nota">${scene.filter(s => s.fatto).length} di ${scene.length} girate. Tocca una scena quando l'hai fatta.</p>
-    ${scene.map((s, i) => `<button class="sc-scena ${s.fatto ? 'fatta' : ''}" data-act="gira" data-i="${i}" aria-pressed="${!!s.fatto}">
-      <i>${s.fatto ? ICON('CHECK', 18) : ''}</i>
-      <span><strong>${i + 1}. ${esc(s.vede || 'Scena')}</strong>${s.dice ? `<em>Si dice: ${esc(s.dice)}</em>` : ''}${s.scritta ? `<em>Scritta: ${esc(s.scritta)}</em>` : ''}</span>
-    </button>`).join('')}
-    <div class="sc-azioni"><button class="sc-link" data-act="passo" data-v="0">Modifica lo script</button>
-      <button class="sc-link" data-act="copia-copione">Copia lo script</button></div>`;
+// Video, copertina, testo, e accanto come si vedranno.
+function contenuto(b, copertina, aperte, admin, anteprima) {
+  const online = L.urlSicuro(b.permalink);
+  const altre = L.piattaformeDi(b).filter(p => p !== 'instagram');
+  const video = L.tipoDi(b) !== 'post';
+  return `<div class="sc-contenuto"><div>
+    <div class="sc-form">
+      ${scelte('tipo', 'Tipo di uscita', L.tipoDi(b), Object.entries(L.FORMATI))}
+      <fieldset class="sc-campo intero sc-piattaforme"><span>Dove esce</span><div>
+        ${Object.entries(L.PIATTAFORME).map(([id, P]) => `<label><input type="checkbox" data-piattaforma="${id}" ${L.piattaformeDi(b).includes(id) ? 'checked' : ''}> ${P.nome}</label>`).join('')}
+      </div></fieldset>
+      ${video ? `<div class="sc-campo intero"><span>Video montato</span>
+        <div class="sc-copertina">
+          ${admin ? `<label class="sc-btn bordo">${b.uscita?.video ? 'Cambia video' : 'Allega il video'}<input type="file" accept="video/mp4,video/quicktime" data-file="uscita" hidden></label>` : ''}
+          <span class="sc-nota" id="sc-caricamento">${b.uscita?.video ? esc(b.uscita.nome) : admin ? 'MP4 o MOV, fino a 300 MB' : 'Il video lo allega un amministratore'}</span>
+        </div></div>` : ''}
+      <div class="sc-campo intero"><span>Copertina</span>
+        <div class="sc-copertina">
+          ${copertina ? `<img src="${esc(copertina)}" alt="Copertina">` : ''}
+          <label class="sc-btn bordo">${copertina ? 'Cambia' : 'Carica'} immagine<input type="file" accept="image/*" data-file="copertina" hidden></label>
+          ${copertina ? '<button class="sc-btn bordo" data-act="togli-copertina">Togli</button>' : ''}
+          ${online ? `<a class="sc-link" href="${esc(online)}" target="_blank" rel="noopener">Vedi su Instagram</a>` : ''}
+        </div>
+      </div>
+      ${area('didascalia', 'Testo (didascalia)', b.didascalia, 7, 'Il testo che accompagna il video')}
+    </div>
+    ${altre.length ? chiudibile('testi', 'Testo diverso per ' + altre.map(p => L.PIATTAFORME[p].nome).join(' e '), aperte, `<div class="sc-form">${altre.map(p => `<label class="sc-campo intero"><span>${L.PIATTAFORME[p].nome}</span>
+      <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}
+    ${L.tipoDi(b) === 'storia' ? '' : chiudibile('ingredienti', "Cosa c'è nel video", aperte, `<div class="sc-form">${A.INGREDIENTI.map(i => sceltaIngrediente(i, A.ingredientiDi(b)[i.id], '')).join('')}</div>
+      <p class="sc-nota">Serve a confrontare i video tra loro in Risultati → Ingredienti.</p>`)}
+  </div>
+  <div id="sc-ante">${anteprima}</div></div>
+  ${avanti(3, 'Vai alla pubblicazione')}`;
 }
 
 const AUTOMATICHE = ['instagram', 'facebook'];
@@ -91,19 +123,13 @@ function programma(b) {
   if (b.stato === 'pubblicato') return errori ? `<section class="sc-programma">${errori}</section>` : '';
   return `<section class="sc-programma"><h3>Pubblicazione automatica</h3>
     ${errori}
-    <div class="sc-copertina">
-      <label class="sc-btn bordo">${b.uscita?.video ? 'Cambia video' : 'Carica il video'}<input type="file" accept="video/mp4,video/quicktime" data-file="uscita" hidden></label>
-      <span class="sc-nota" id="sc-caricamento">${b.uscita?.video ? esc(b.uscita.nome) : 'MP4 o MOV, fino a 300 MB'}</span>
-    </div>
     <p class="sc-nota" id="sc-manca">${esc(rigaManca(b))}</p>
     ${L.piattaformeDi(b).includes('tiktok') ? '<p class="sc-nota">TikTok non è compreso: programmalo da TikTok Studio.</p>' : ''}
     <button class="sc-btn" data-act="programma-uscita">Programma${piattaforme.length ? ' su ' + nomi(piattaforme) : ''}</button>
   </section>`;
 }
 
-function pubblica(b, copertina, aperte, admin, diagnosi) {
-  const online = L.urlSicuro(b.permalink);
-  const altre = L.piattaformeDi(b).filter(p => p !== 'instagram');
+function pubblica(b, admin, diagnosi) {
   const m = b.metriche || {};
   return `${b.stato === 'pubblicato' ? `<h3>Com'è andata</h3><div class="sc-form">
       ${[['views', 'Visualizzazioni'], ['saves', 'Salvataggi'], ['shares', 'Condivisioni']].map(([k, n]) =>
@@ -112,29 +138,14 @@ function pubblica(b, copertina, aperte, admin, diagnosi) {
     <div class="sc-form">
       ${campo('data', 'Giorno di uscita', b.data, 'type="date"')}
       ${campo('ora', 'Ora', b.ora, 'type="time"')}
-      ${scelte('tipo', 'Tipo di uscita', L.tipoDi(b), Object.entries(L.FORMATI))}
-      <fieldset class="sc-campo intero sc-piattaforme"><span>Dove esce</span><div>
-        ${Object.entries(L.PIATTAFORME).map(([id, P]) => `<label><input type="checkbox" data-piattaforma="${id}" ${L.piattaformeDi(b).includes(id) ? 'checked' : ''}> ${P.nome}</label>`).join('')}
-      </div></fieldset>
-      ${area('didascalia', 'Didascalia', b.didascalia, 7, 'Il testo che accompagna il video')}
-      <div class="sc-campo intero"><span>Copertina</span>
-        <div class="sc-copertina">
-          ${copertina ? `<img src="${esc(copertina)}" alt="Copertina">` : ''}
-          <label class="sc-btn bordo">${copertina ? 'Cambia' : 'Carica'} immagine<input type="file" accept="image/*" data-file="copertina" hidden></label>
-          ${copertina ? '<button class="sc-btn bordo" data-act="togli-copertina">Togli</button>' : ''}
-          ${online ? `<a class="sc-link" href="${esc(online)}" target="_blank" rel="noopener">Vedi su Instagram</a>` : ''}
-        </div>
-      </div>
     </div>
-    ${altre.length ? chiudibile('testi', 'Testo diverso per ' + altre.map(p => L.PIATTAFORME[p].nome).join(' e '), aperte, `<div class="sc-form">${altre.map(p => `<label class="sc-campo intero"><span>${L.PIATTAFORME[p].nome}</span>
-      <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}
-    ${L.tipoDi(b) === 'storia' ? '' : chiudibile('ingredienti', "Cosa c'è nel video", aperte, `<div class="sc-form">${A.INGREDIENTI.map(i => sceltaIngrediente(i, A.ingredientiDi(b)[i.id], '')).join('')}</div>
-      <p class="sc-nota">Serve a confrontare i video tra loro in Risultati → Ingredienti.</p>`)}
+    <p class="sc-nota">Esce su ${L.piattaformeDi(b).map(p => L.PIATTAFORME[p].nome).join(', ')}. <button class="sc-link" data-act="passo" data-v="2">Rivedi video, testo e anteprima</button></p>
     ${admin ? programma(b) : ''}`;
 }
 
-export function corpo(b, copertina, aperte, passo, admin, diagnosi = '') {
-  return passo === 0 ? scrivi(b, aperte) : passo === 1 ? gira(b) : pubblica(b, copertina, aperte, admin, diagnosi);
+export function corpo(b, copertina, aperte, passo, admin, { diagnosi = '', anteprima = '' } = {}) {
+  return passo === 0 ? idea(b, aperte) : passo === 1 ? script(b)
+    : passo === 2 ? contenuto(b, copertina, aperte, admin, anteprima) : pubblica(b, admin, diagnosi);
 }
 
 // Riga in basso: un tasto solo per andare avanti, e come tornare indietro.

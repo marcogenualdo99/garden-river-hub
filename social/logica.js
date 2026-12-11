@@ -163,8 +163,8 @@ export function passaggio(c) {
   const testo = piattaformeDi(c).every(p => testoPer(c, p).trim()) || tipoDi(c) === 'storia';
   const dopo = (prossimo, azione, voci = []) => ({ prossimo, azione, mancano: voci.filter(([ok]) => !ok).map(([, t]) => t) });
   switch (c.stato) {
-    case 'idea': return dopo('da_girare', 'Script pronto, si gira', [[scritte(c).length, 'almeno una scena scritta']]);
-    case 'da_girare': return dopo('pronto', 'Video montato', [[(c.scene || []).every(s => s.fatto), 'alcune scene da girare']]);
+    case 'idea': return dopo('da_girare', 'Script pronto', [[scritte(c).length, 'almeno una scena scritta']]);
+    case 'da_girare': return dopo('pronto', 'Contenuto pronto', [[(c.scene || []).every(s => s.fatto), 'alcune scene da girare']]);
     case 'pronto': return dopo('programmato', 'Segna programmato', [[c.data, 'il giorno'], [testo, 'la didascalia'], [!segnaposti(c).length, 'i campi tra parentesi']]);
     case 'programmato': return dopo('pubblicato', 'Segna pubblicato');
     default: return dopo(null, '');

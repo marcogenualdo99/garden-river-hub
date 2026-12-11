@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=27';
-import * as S from './scheda.js?v=27';
-import * as A from './analisi.js?v=27';
-import * as V from './analisi-viste.js?v=27';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=27';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=27';
+import * as L from './logica.js?v=28';
+import * as S from './scheda.js?v=28';
+import * as A from './analisi.js?v=28';
+import * as V from './analisi-viste.js?v=28';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=28';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=28';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -746,7 +746,7 @@ function apriScheda(id) {
   if (id && !c) return;
   const bozza = { ...NUOVO(), ...structuredClone(c || {}) };
   delete bozza.id;
-  scheda = { id: id || null, bozza, base: structuredClone(bozza), aperte: new Set(), passo: S.passoDi(bozza.stato), copertina: copertine.get(id) || '', timer: null };
+  scheda = { id: id || null, bozza, base: structuredClone(bozza), aperte: new Set(), passo: S.passoDi(bozza), canale: null, posizione: null, copertina: copertine.get(id) || '', timer: null };
   statoSalvataggio(id ? '' : 'Scrivi il titolo: poi si salva da solo');
   disegnaScheda();
   $('scheda-corpo').scrollTop = 0;
@@ -830,12 +830,42 @@ function aggiornaScheda() {
   if (cambiata) ridisegnaScheda();
 }
 
+// Come si vedrà il contenuto, accanto a video, copertina e testo.
+function anteprimaScheda() {
+  const b = scheda.bozza, id = scheda.id || 'bozza';
+  const c = { ...b, id, titolo: titoloDi(b), data: b.data || oggi() };
+  const canali = L.piattaformeDi(c);
+  const canale = canali.includes(scheda.canale) ? scheda.canale : canali[0];
+  const possibili = [...posizioni(canale, L.tipoDi(c)), 'profilo'];
+  const posizione = possibili.includes(scheda.posizione) ? scheda.posizione : possibili[0];
+  const mappa = new Map(copertine);
+  if (scheda.copertina) mappa.set(id, scheda.copertina); else mappa.delete(id);
+  const opzioni = { profilo: datiProfilo, copertine: mappa, scelto: id, pulito: false, bio: false, altro: ui.altro, zone: false,
+    video: videoProva.get(id) || b.uscita?.video || '' };
+  const altri = miei().filter(x => x.id !== id && x.data && L.piattaformeDi(x).includes(canale))
+    .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
+  const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
+  const lista = L.controlli(c, !!scheda.copertina, canale).filter(x => !x.ok && x.testo !== 'Manca la data');
+  return `<h3>Come si vedrà</h3>
+    ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
+    ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
+    <div class="sc-ante-vista">${vista}</div>
+    ${lista.map(x => `<div class="sc-controllo no">${ICON('WARN', 16)}<span>${esc(x.testo)}</span></div>`).join('')}
+    <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>`;
+}
+
+let timerAnteprima = null;
+function aggiornaAnteprima(attesa = 0) {
+  clearTimeout(timerAnteprima);
+  timerAnteprima = setTimeout(() => { const el = $('sc-ante'); if (el && scheda) el.innerHTML = anteprimaScheda(); }, attesa);
+}
+
 function disegnaScheda() {
   const b = scheda.bozza;
   $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
   if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
   const diagnosi = V.bloccoDiagnosi(A.diagnosi({ ...b, id: scheda.id }, contenuti, oggi()));
-  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), diagnosi);
+  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), { diagnosi, anteprima: scheda.passo === 2 ? anteprimaScheda() : '' });
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
@@ -862,7 +892,7 @@ function cambiaFase(stato) {
   const b = scheda.bozza;
   b.stato = stato;
   if (stato === 'programmato') b.programmati = Object.fromEntries(L.piattaformeDi(b).map(p => [p, true]));
-  scheda.passo = S.passoDi(stato);
+  scheda.passo = S.passoDi(b);
   disegnaScheda();
   $('scheda-corpo').scrollTop = 0;
   programmaSalvataggio();
@@ -908,9 +938,11 @@ async function caricaUscita(file) {
   try {
     const caricato = await dati.caricaVideo(s.id, file, p => { const el = $('sc-caricamento'); if (el) el.textContent = `Caricamento ${p}%`; });
     s.bozza.uscita = caricato;
+    // Con il video allegato il contenuto è pronto: la fase avanza da sola.
+    if (['idea', 'da_girare'].includes(s.bozza.stato)) s.bozza.stato = 'pronto';
     const durata = A.fasciaDurata(await durataDi(file));
     if (durata) s.bozza.ingredienti = { ...s.bozza.ingredienti, durata };
-    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
+    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato, stato: s.bozza.stato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
     toast('Video caricato');
   } catch (e) {
     console.error(e);
@@ -1005,6 +1037,8 @@ const AZIONI = {
     chiudiScheda();
     await salva(id, { esito: 'scartata' }, 'Scartata');
   },
+  'ante-canale': el => { scheda.canale = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
+  'ante-posizione': el => { scheda.posizione = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
   passo: el => { scheda.passo = Number(el.dataset.v); disegnaScheda(); $('scheda-corpo').scrollTop = 0; },
   indietro: el => cambiaFase(el.dataset.v),
   gira: el => {
@@ -1105,6 +1139,11 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled || !AZIONI[el.dataset.act]) return;
+  // Nell'anteprima della scheda le miniature non portano altrove.
+  if (el.closest('.sc-ante-vista')) {
+    if (el.dataset.act === 'altro') { ui.altro = !ui.altro; aggiornaAnteprima(); }
+    return;
+  }
   AZIONI[el.dataset.act](el);
   if (RIDISEGNA.has(el.dataset.act)) disegna();
 });
@@ -1125,6 +1164,7 @@ document.addEventListener('input', e => {
   $('scheda-avanza').innerHTML = S.avanzamento(scheda.bozza);
   // Solo la riga di cosa manca: ridisegnare tutto toglierebbe il cursore.
   if ($('sc-manca')) $('sc-manca').textContent = S.rigaManca(scheda.bozza);
+  if ($('sc-ante')) aggiornaAnteprima(500);
   programmaSalvataggio();
 });
 
