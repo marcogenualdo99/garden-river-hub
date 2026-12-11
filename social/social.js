@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=32';
-import * as S from './scheda.js?v=32';
-import * as A from './analisi.js?v=32';
-import * as V from './analisi-viste.js?v=32';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=32';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=32';
+import * as L from './logica.js?v=33';
+import * as S from './scheda.js?v=33';
+import * as A from './analisi.js?v=33';
+import * as V from './analisi-viste.js?v=33';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=33';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=33';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -166,6 +166,7 @@ function azioniProposta(c) {
 function etichette(c) {
   const quando = c.data ? L.dataLunga(c.data) + (c.ora ? ' · ' + c.ora : '') : '';
   return (quando ? `<span class="quando">${esc(quando)}</span>` : '')
+    + (L.piattaformeDi(c).includes('instagram') ? '' : sigle(c))
     + [c.formato, c.pilastro].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')
     + (c.fattibilita ? `<span class="fatt ${c.fattibilita.startsWith('Ora') ? '' : 'dopo'}">${esc(c.fattibilita)}</span>` : '');
 }
@@ -197,7 +198,7 @@ function vistaPiano() {
     ${banca.length ? `<details class="sc-gruppo" data-gruppo="banca" ${ui.banca ? 'open' : ''}><summary>Banca idee per l'estate <span class="sc-quanti">${banca.length}</span></summary>
       ${quando.length > 1 ? `<select class="sc-filtro" id="filtro-banca" data-filtro-banca aria-label="Quando si può girare"><option value="">Tutte</option>${quando.map(q => `<option value="${esc(q)}" ${q === filtro ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select>` : ''}
       ${banca.filter(c => !filtro || c.fattibilita === filtro).map(c => `<details class="sc-card sc-proposta" data-proposta="${esc(c.id)}" ${ui.schede.has(c.id) ? 'open' : ''}>
-        <summary><h3>${esc(titoloDi(c))}</h3><small>${esc([c.fattibilita, c.pilastro].filter(Boolean).join(' · '))}</small></summary>
+        <summary><h3>${esc(titoloDi(c))}</h3><small>${esc([L.piattaformeDi(c).includes('instagram') ? '' : 'TikTok', c.fattibilita, c.pilastro].filter(Boolean).join(' · '))}</small></summary>
         ${fonte(c)}${dettaglio(c)}${azioniProposta(c)}
       </details>`).join('')}
     </details>` : ''}`;

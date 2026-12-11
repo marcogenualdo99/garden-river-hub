@@ -1,8 +1,8 @@
 // La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=32';
-import * as A from './analisi.js?v=32';
-import { sceltaIngrediente } from './analisi-viste.js?v=32';
+import * as L from './logica.js?v=33';
+import * as A from './analisi.js?v=33';
+import { sceltaIngrediente } from './analisi-viste.js?v=33';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
