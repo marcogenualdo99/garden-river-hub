@@ -1257,61 +1257,137 @@ def scrivi_riassunto(db, cartella, adesso):
 
 
 # ── Riepilogo settimanale su Telegram ────────────────────────────────────────
-def testo_telegram(contenuti, adesso, storico=None, profilo=None, storie=None, campagne=None):
-    """Gli ultimi 7 giorni, fino a ieri. HTML di Telegram."""
-    oggi = datetime.fromtimestamp(adesso / 1000, ROMA).date()
-    da, a = oggi - timedelta(days=7), oggi - timedelta(days=1)
-    nella = lambda g: da.isoformat() <= (g or '') <= a.isoformat()
-    pulito = lambda t: html.escape(str(t or ''), quote=False)
-    out = [f"<b>Social: {da.strftime('%d/%m')} - {a.strftime('%d/%m')}</b>"]
+def corto(testo, massimo=48):
+    t = ' '.join(str(testo or 'Senza titolo').split())
+    return html.escape(t if len(t) <= massimo else t[:massimo - 1].rstrip() + '…', quote=False)
 
+
+def blocco(titolo, righe):
+    return f'<b>{titolo}</b>\n<blockquote>' + '\n'.join(righe) + '</blockquote>' if righe else ''
+
+
+def con_segno(n):
+    return ('+' if n > 0 else '') + italiano(n)
+
+
+def testo_telegram(contenuti, adesso, storico=None, profilo=None, storie=None, campagne=None):
+    """Gli ultimi 7 giorni (fino a ieri), a blocchi. HTML di Telegram."""
+    oggi = datetime.fromtimestamp(adesso / 1000, ROMA).date()
+    giorno = lambda n: (oggi + timedelta(days=n)).isoformat()
+    tra = lambda g, da, a: giorno(da) <= (g or '') <= giorno(a)
+    breve = lambda g: f'{GIORNI[date.fromisoformat(g).weekday()][:3]} {g[8:]}/{g[5:7]}'
+    views = lambda c: (c.get('metriche') or {}).get('views') or 0
+    parti = [f"<b>SOCIAL · {oggi - timedelta(days=7):%d/%m} – {oggi - timedelta(days=1):%d/%m}</b>"]
+
+    # ── Numeri della settimana, a confronto con quella prima
+    righe = []
     giorni = (storico or {}).get('giorni') or {}
     for chiave, nome, rete in (('ig', 'Instagram', 'instagram'), ('fb', 'Facebook', 'facebook')):
         ora = ((profilo or {}).get(rete) or {}).get('follower')
         if ora is None:
             continue
-        # L'ultimo valore noto di una settimana fa, o il primo disponibile.
         noti = sorted((g, v[chiave]) for g, v in giorni.items() if chiave in v)
-        prima = [v for g, v in noti if g <= da.isoformat()][-1:] or [v for g, v in noti][:1]
-        cambio = f' ({ora - prima[0]:+d})' if prima else ''
-        out.append(f'Follower {nome}: {italiano(ora)}{cambio}')
-    viste = [v['views'] for g, v in giorni.items() if nella(g) and 'views' in v]
-    if viste:
-        out.append(f'Visualizzazioni nuove: {italiano(sum(viste))}')
-
-    pubblicati = [c for c in contenuti.values() if c.get('stato') == 'pubblicato' and c.get('tipo') != 'storia' and c.get('data')]
-    usciti = [c for c in pubblicati if nella(c['data'])]
-    solito = mediana([c['metriche']['views'] for c in pubblicati
-                      if (c.get('metriche') or {}).get('views') and c['data'] < da.isoformat()])
-    out.append(f'\n<b>Contenuti usciti: {len(usciti)}</b>')
-    for c in sorted(usciti, key=lambda c: -((c.get('metriche') or {}).get('views') or 0))[:5]:
-        m = c.get('metriche') or {}
-        volte = f", {italiano(m['views'] / solito, 1)}× il solito" if solito and m.get('views') else ''
-        out.append(f"• {pulito(c.get('titolo'))}: {italiano(m.get('views') or 0)} visualizzazioni, "
-                   f"{m.get('shares', 0)} condivisioni, {m.get('saves', 0)} salvataggi{volte}")
-    if not usciti:
-        out.append('Nessuno: questa settimana serve pubblicare.')
-
-    voci = [v for v in ((storie or {}).get('lista') or {}).values() if nella(v.get('data'))]
+        prima = [v for g, v in noti if g <= giorno(-7)][-1:] or [v for g, v in noti][:1]
+        righe.append(f'Follower {nome}: <b>{italiano(ora)}</b>' + (f'  ({con_segno(ora - prima[0])})' if prima else ''))
+    somma = lambda da, a: [v['views'] for g, v in giorni.items() if tra(g, da, a) and 'views' in v]
+    questa, scorsa = somma(-7, -1), somma(-14, -8)
+    if questa:
+        riga = f'Visualizzazioni nuove: <b>{italiano(sum(questa))}</b>'
+        if len(scorsa) >= 6 and sum(scorsa):   # con meno giorni il confronto inganna
+            riga += f'  ({con_segno(round((sum(questa) / sum(scorsa) - 1) * 100))}% sulla settimana prima)'
+        righe.append(riga)
+    voci = [v for v in ((storie or {}).get('lista') or {}).values() if tra(v.get('data'), -7, -1)]
     if voci:
         reach = mediana([v['reach'] for v in voci if isinstance(v.get('reach'), int)]) or 0
-        out.append(f'Storie: {len(voci)}, di solito {italiano(reach)} persone raggiunte')
+        righe.append(f"Storie: <b>{len(voci)}</b>, di solito {italiano(reach)} persone, "
+                     f"{sum(v.get('replies', 0) for v in voci)} risposte")
+    parti.append(blocco('COME STIAMO ANDANDO', righe))
 
+    # ── Contenuti
+    pubblicati = sorted((c for c in contenuti.values() if c.get('stato') == 'pubblicato'
+                         and c.get('tipo') != 'storia' and c.get('data')), key=lambda c: c['data'], reverse=True)
+    usciti = [c for c in pubblicati if tra(c['data'], -7, -1)]
+    solito = mediana([views(c) for c in pubblicati if views(c) and c['data'] < giorno(-7)])
+
+    def scheda(c):
+        m = c.get('metriche') or {}
+        volte = f"  ·  <b>{italiano(views(c) / solito, 1)}×</b> il solito" if solito and views(c) else ''
+        tenuta = f", {italiano(m['tenuta'], 1)} s guardati" if m.get('tenuta') else ''
+        return (f"▪ <b>{corto(c.get('titolo'))}</b>\n   {breve(c['data'])}{volte}\n"
+                f"   {italiano(views(c))} visual., {m.get('shares', 0)} condivisioni, "
+                f"{m.get('saves', 0)} salvataggi{tenuta}")
+
+    if usciti:
+        parti.append(blocco(f'USCITI QUESTA SETTIMANA: {len(usciti)}',
+                            [scheda(c) for c in sorted(usciti, key=lambda c: -views(c))[:5]]))
+    else:
+        fermo = f" L'ultimo è di {(oggi - date.fromisoformat(pubblicati[0]['data'])).days} giorni fa." if pubblicati else ''
+        parti.append(blocco('USCITI QUESTA SETTIMANA: 0', [f'Nessun video.{fermo}']))
+    mese = [c for c in pubblicati if tra(c['data'], -30, -1) and views(c)]
+    if len(mese) >= 2:
+        parti.append(blocco('I MIGLIORI DEGLI ULTIMI 30 GIORNI',
+                            [scheda(c) for c in sorted(mese, key=lambda c: -views(c))[:3]]))
+
+    # ── Campagne
     if (campagne or {}).get('aggiornato'):
-        righe = righe_campagne(campagne)
-        out.append('\n<b>Campagne, ultimi 7 giorni</b>')
+        righe, spesa_tot, contatti_tot, quante = [], 0, 0, 0
         if campagne.get('errore') or adesso - campagne['aggiornato'] > 48 * ORA_MS:
-            out.append('Attenzione: i dati delle campagne non sono aggiornati.')
-        for nome, spesa, clic, contatti in righe:
-            costo = f' ({italiano(spesa / contatti, 2)} € l\'uno)' if contatti else ''
-            out.append(f'• {pulito(nome)}: {italiano(spesa, 2)} €, {italiano(clic)} clic, {contatti} contatti{costo}')
-        if len(righe) > 1:
-            out.append(f'In tutto: {italiano(sum(r[1] for r in righe), 2)} €, {sum(r[3] for r in righe)} contatti')
-        if not righe:
-            out.append('Nessuna campagna attiva.')
+            righe.append('Attenzione: dati non aggiornati.')
+        for c in campagne.get('campagne') or []:
+            n = c.get('ultimi7') or {}
+            if not n.get('spesa'):
+                continue
+            quante += 1
+            spesa, clic, contatti = n['spesa'], n.get('clic', 0), contatti_di(n)
+            spesa_tot, contatti_tot = spesa_tot + spesa, contatti_tot + contatti
+            r = [f"▪ <b>{corto(c.get('nome'))}</b>",
+                 f"   Spesi {italiano(spesa, 2)} €, {italiano(n.get('copertura', 0))} persone raggiunte"]
+            r.append(f'   {italiano(clic)} clic' + (f' ({italiano(spesa / clic, 2)} € l\'uno)' if clic else ''))
+            r.append(f'   <b>{contatti} contatti</b>' + (f' ({italiano(spesa / contatti, 2)} € l\'uno)' if contatti else ''))
+            if n.get('frequenza', 0) >= 3:
+                r.append(f"   Vista {italiano(n['frequenza'], 1)} volte a testa: cambiare video")
+            elif clic >= 50 and not contatti:
+                r.append('   Clic senza contatti: controllare il modulo')
+            righe.append('\n'.join(r))
+        if quante > 1:
+            righe.append(f'<b>In tutto: {italiano(spesa_tot, 2)} €, {contatti_tot} contatti</b>')
+        if not quante:
+            righe.append('Nessuna campagna ha speso questa settimana.')
+        parti.append(blocco('CAMPAGNE, 7 GIORNI', righe))
 
-    out.append('\n<a href="https://gardenhub.it/social/">Apri la sezione Social</a>')
-    return '\n'.join(out)[:4000]
+    # ── Cosa c'e' in programma e cosa proporre
+    lunedi = oggi - timedelta(days=oggi.weekday())
+    prossimi = sorted((c for c in contenuti.values() if c.get('stato') in ('pronto', 'programmato')
+                       and tra(c.get('data'), 0, 7)), key=lambda c: (c['data'], c.get('ora') or ''))
+    parti.append(blocco('IN PROGRAMMA',
+                        [f"▪ {breve(c['data'])} {c.get('ora') or ''}  {corto(c.get('titolo'), 40)}" for c in prossimi]
+                        or ['Niente di pronto per i prossimi 7 giorni.']))
+    proposte = [c for c in contenuti.values() if c.get('origine') == 'piano' and c.get('esito') != 'scartata'
+                and (c.get('settimana') or str(c.get('id', ''))).find(lunedi.isoformat()) >= 0]
+    proposte.sort(key=lambda c: c.get('data') or '')
+    parti.append(blocco('PROPOSTE DI QUESTA SETTIMANA',
+                        [f"▪ {breve(c['data']) + '  ' if c.get('data') else ''}{corto(c.get('titolo'))}" for c in proposte[:5]]))
+
+    # ── L'argomento che rende di piu' (salvataggi e condivisioni, almeno 3 video)
+    gruppi, tutti = {}, []
+    for c in pubblicati:
+        if views(c):
+            voto = ((c['metriche'].get('saves', 0) + c['metriche'].get('shares', 0)) * 1000) / views(c)
+            tutti.append(voto)
+            gruppi.setdefault(serie_di(c), []).append(voto)
+    base = mediana(tutti)
+    solidi = [(mediana(v) / base, k, len(v)) for k, v in gruppi.items() if base and len(v) >= 3 and k != 'Altro']
+    if solidi and max(solidi)[0] >= 1.1:
+        volte, nome, quanti = max(solidi)
+        parti.append(blocco('SU COSA PUNTARE', [f'<b>{html.escape(nome)}</b>: viene salvato e condiviso '
+                                                f'{italiano(volte, 1)}× il solito ({quanti} video).']))
+
+    parti.append('<a href="https://gardenhub.it/social/">Apri la sezione Social</a>')
+    # Troppo lungo per Telegram: si tolgono blocchi interi dal fondo, mai pezzi di HTML.
+    parti = [p for p in parti if p]
+    while len('\n\n'.join(parti)) > 4000 and len(parti) > 2:
+        del parti[-2]
+    return '\n\n'.join(parti)
 
 
 def manda_riepilogo(db, bot, adesso):

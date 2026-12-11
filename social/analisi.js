@@ -1,7 +1,7 @@
 // Analisi dei contenuti usciti: quando pubblicare, cosa c'è dentro i video che
 // funzionano, diagnosi di un singolo video e ricetta del prossimo.
 // Funzioni pure: nessun accesso a DOM o Firestore.
-import * as L from './logica.js?v=26';
+import * as L from './logica.js?v=27';
 
 export const MINIMO = 3;          // sotto, un gruppo non si giudica
 const GIORNI_ASSESTAMENTO = 7;    // prima i numeri stanno ancora salendo

@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=26';
-import * as S from './scheda.js?v=26';
-import * as A from './analisi.js?v=26';
-import * as V from './analisi-viste.js?v=26';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=26';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=26';
+import * as L from './logica.js?v=27';
+import * as S from './scheda.js?v=27';
+import * as A from './analisi.js?v=27';
+import * as V from './analisi-viste.js?v=27';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=27';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=27';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
