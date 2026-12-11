@@ -1,6 +1,6 @@
 // Profili e anteprime disegnati come le app. Solo HTML da dati: nessun accesso a
 // Firestore. Foto profilo, numeri e copertine arrivano da `o.profilo` e `o.copertine`.
-import * as L from './logica.js?v=29';
+import * as L from './logica.js?v=30';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -86,7 +86,7 @@ export function posizioni(canale, tipo) {
 }
 
 function media(c, o, id, conVideo) {
-  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" autoplay muted loop playsinline controls></video>`;
+  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" autoplay muted loop playsinline></video>`;
   const img = o.copertine.get(id);
   return img ? `<img class="foto" src="${esc(img)}" alt="">`
     : `<span class="foto senza">${esc(c.copertinaTesto || c.titolo || 'Senza titolo')}</span>`;
@@ -302,7 +302,58 @@ function feedFacebook(c, o) {
 }
 
 // TikTok non ha un feed a riquadri: i post con foto si vedono a schermo intero.
+// I comandi nativi del video finirebbero sotto le scritte e i tasti del finto
+// telefono: stanno in una barra a parte, sotto.
 export function anteprima(c, canale, posizione, o) {
+  const schermo = vista(c, canale, posizione, o);
+  return schermo.includes('<video') ? `<div class="video-con-comandi">${schermo}${comandiVideo}</div>` : schermo;
+}
+
+const comandiVideo = `<div class="video-comandi">
+  <button type="button" data-video="play">Pausa</button>
+  <input type="range" data-video="tempo" min="0" max="1000" value="0" aria-label="Punto del video">
+  <span data-video="durata">0:00</span>
+  <button type="button" data-video="audio" aria-pressed="false">Attiva audio</button>
+  <input type="range" data-video="volume" min="0" max="100" value="100" aria-label="Volume">
+</div>`;
+
+const minuti = s => Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+const videoDi = el => el.closest('.video-con-comandi')?.querySelector('video');
+
+// La barra segue il video: cosa mostra dipende solo dallo stato di quest'ultimo.
+function allinea(v) {
+  const barra = v.closest('.video-con-comandi')?.querySelector('.video-comandi');
+  if (!barra) return;
+  const q = n => barra.querySelector(`[data-video="${n}"]`);
+  q('play').textContent = v.paused ? 'Riproduci' : 'Pausa';
+  q('tempo').value = v.duration > 0 ? Math.round(v.currentTime / v.duration * 1000) : 0;
+  q('durata').textContent = `${minuti(v.currentTime)} / ${minuti(v.duration)}`;
+  q('audio').textContent = v.muted ? 'Attiva audio' : 'Togli audio';
+  q('audio').setAttribute('aria-pressed', !v.muted);
+  q('volume').value = Math.round(v.volume * 100);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-video], .video-con-comandi video');
+    const v = el && videoDi(el);
+    if (!v) return;
+    if (el === v || el.dataset.video === 'play') v.paused ? v.play() : v.pause();
+    else if (el.dataset.video === 'audio') v.muted = !v.muted;
+  });
+  document.addEventListener('input', e => {
+    const cosa = e.target.dataset?.video;
+    const v = cosa && videoDi(e.target);
+    if (!v) return;
+    if (cosa === 'tempo' && v.duration > 0) v.currentTime = e.target.value / 1000 * v.duration;
+    if (cosa === 'volume') { v.volume = e.target.value / 100; v.muted = !v.volume; }
+  });
+  // Gli eventi dei video non risalgono: si ascoltano in cattura.
+  ['loadedmetadata', 'timeupdate', 'play', 'pause', 'volumechange', 'seeked'].forEach(tipo =>
+    document.addEventListener(tipo, e => { if (e.target.tagName === 'VIDEO') allinea(e.target); }, true));
+}
+
+function vista(c, canale, posizione, o) {
   if (posizione === 'storia') return storia(c, canale, o);
   if (canale === 'tiktok') return schermoTiktok(c, o);
   if (posizione === 'feed') return canale === 'facebook' ? feedFacebook(c, o) : feedInstagram(c, o);

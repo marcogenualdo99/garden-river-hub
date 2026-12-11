@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=29';
-import * as S from './scheda.js?v=29';
-import * as A from './analisi.js?v=29';
-import * as V from './analisi-viste.js?v=29';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=29';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=29';
+import * as L from './logica.js?v=30';
+import * as S from './scheda.js?v=30';
+import * as A from './analisi.js?v=30';
+import * as V from './analisi-viste.js?v=30';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=30';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=30';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -857,9 +857,25 @@ function anteprimaScheda() {
 }
 
 let timerAnteprima = null;
+// Ridisegnando, il video riprende da dov'era e con l'audio com'era.
+function tenendoIlVideo(disegno) {
+  const prima = $('scheda-corpo').querySelector('video');
+  const stato = prima && { src: prima.src, t: prima.currentTime, muto: prima.muted, volume: prima.volume, fermo: prima.paused };
+  disegno();
+  const v = $('scheda-corpo').querySelector('video');
+  if (!v || !stato || v.src !== stato.src) return;
+  v.muted = stato.muto; v.volume = stato.volume;
+  if (stato.fermo) v.removeAttribute('autoplay');   // altrimenti riparte da solo
+  v.addEventListener('loadedmetadata', () => { v.currentTime = stato.t; }, { once: true });
+}
+
 function aggiornaAnteprima(attesa = 0) {
   clearTimeout(timerAnteprima);
-  timerAnteprima = setTimeout(() => { const el = $('sc-ante'); if (el && scheda) el.innerHTML = anteprimaScheda(); }, attesa);
+  timerAnteprima = setTimeout(() => {
+    const el = $('sc-ante');
+    if (!el || !scheda) return;
+    tenendoIlVideo(() => { el.innerHTML = anteprimaScheda(); });
+  }, attesa);
 }
 
 function disegnaScheda() {
@@ -881,7 +897,7 @@ function ridisegnaScheda() {
   const chiave = el && ['campo', 'scena', 'k', 'testo', 'metrica', 'piattaforma'].filter(k => el.dataset[k] !== undefined)
     .map(k => `[data-${k}="${el.dataset[k]}"]`).join('');
   const cursore = el?.selectionStart;
-  disegnaScheda();
+  tenendoIlVideo(disegnaScheda);
   corpo.scrollTop = y;
   const nuovo = chiave && corpo.querySelector(chiave);
   if (nuovo) {
