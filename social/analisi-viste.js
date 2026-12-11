@@ -1,7 +1,7 @@
 // L'HTML delle analisi (quando pubblicare, ingredienti, ricetta, diagnosi).
 // I comandi stanno in social.js.
-import * as L from './logica.js?v=25';
-import * as A from './analisi.js?v=25';
+import * as L from './logica.js?v=26';
+import * as A from './analisi.js?v=26';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const volte = n => L.num(n, 1) + '×';
@@ -118,4 +118,45 @@ export function bloccoDiagnosi(d) {
     ${d.presto ? '<p class="sc-nota">È uscito da meno di una settimana: i numeri stanno ancora salendo.</p>' : ''}
     ${d.conTenuta ? '' : '<p class="sc-nota">Per questo video non c\'è il tempo di visione.</p>'}
   </section>`;
+}
+
+// ── Pubblico, storie e altri profili (solo Instagram) ───────────────────────
+const GENERI = { F: 'Donne', M: 'Uomini', U: 'Non indicato' };
+
+function quote(titolo, righe, nome = n => n, ordina) {
+  if (!righe?.length) return '';
+  const tot = righe.reduce((s, r) => s + r.v, 0);
+  const max = Math.max(...righe.map(r => r.v));
+  const lista = ordina ? [...righe].sort((a, b) => a.n.localeCompare(b.n)) : righe;
+  return `<div><h4>${titolo}</h4>${lista.map(r => `<div class="sc-quota"><span>${esc(nome(r.n))}</span>
+    <span class="sc-barretta"><i style="width:${Math.round(r.v / max * 100)}%"></i></span><b>${L.num(r.v * 100 / tot)}%</b></div>`).join('')}</div>`;
+}
+
+export function vistaPubblico({ pubblico, storie, confronto, lista }) {
+  const nomi = lista?.nomi || [];
+  const voci = Object.values(storie?.lista || {}).sort((a, b) => (b.data + b.ora).localeCompare(a.data + a.ora));
+  const letti = new Map((confronto?.profili || []).map(p => [p.nome.toLowerCase(), p]));
+  const riga = (p, mio) => `<tr class="${mio ? 'mio' : ''}"><th>@${esc(p.nome)}</th><td>${L.num(p.follower)}</td><td>${L.num(p.aSettimana, 1)}</td><td>${L.num(p.interazioni)}</td><td>${L.num(p.ogni100, 2)}</td></tr>`;
+  const attesa = nomi.filter(n => !letti.has(n.toLowerCase()));
+
+  return `<section class="sc-card sc-analisi-blocco"><h3>Chi ti segue</h3>
+      ${pubblico ? `<div class="sc-quote">${quote('Età', pubblico.eta, n => n, true)}${quote('Genere', pubblico.genere, n => GENERI[n] || n)}${quote('Città', pubblico.citta)}</div>
+        <p class="sc-nota">Percentuali sui follower per cui Instagram ha il dato${pubblico.citta ? '; per le città, sulle prime dieci' : ''}.</p>`
+        : '<p class="sc-nota">Arriva al prossimo aggiornamento, se Instagram lo concede (servono almeno 100 follower).</p>'}
+    </section>
+    <section class="sc-card sc-analisi-blocco"><h3>Le tue storie</h3>
+      ${voci.length ? `<div class="sc-scorri-x"><table class="sc-tabellina"><tr><th>Storia</th><th>Persone raggiunte</th><th>Visualizzazioni</th><th>Risposte</th><th>Condivisioni</th></tr>
+        ${voci.slice(0, 20).map(v => `<tr><th><span class="sc-storia">${v.img ? `<img src="${esc(v.img)}" alt="">` : '<i></i>'}${esc(L.dataBreve(v.data))}, ${esc(v.ora)}</span></th><td>${L.num(v.reach)}</td><td>${L.num(v.views)}</td><td>${L.num(v.replies)}</td><td>${L.num(v.shares)}</td></tr>`).join('')}</table></div>
+        <p class="sc-nota">Lette ogni 3 ore finché sono online: l'ultimo numero può essere di qualche ora prima della scadenza.</p>`
+        : '<p class="sc-nota">Qui restano i numeri delle storie pubblicate da ora in poi (Instagram li mostra solo per 24 ore).</p>'}
+    </section>
+    <section class="sc-card sc-analisi-blocco"><h3>Confronto con altri profili</h3>
+      <form class="sc-aggiungi" id="aggiungi-profilo"><input class="sc-filtro" id="nome-profilo" placeholder="Nome Instagram, es. villaggiomare" aria-label="Nome del profilo da confrontare" autocomplete="off" autocapitalize="none"><button class="sc-btn" type="submit">Aggiungi</button></form>
+      <div class="sc-profili">${nomi.map(n => `<span>@${esc(n)}<button data-act="togli-profilo" data-v="${esc(n)}" aria-label="Togli ${esc(n)}">×</button></span>`).join('')}</div>
+      ${confronto?.profili?.length ? `<div class="sc-scorri-x"><table class="sc-tabellina"><tr><th>Profilo</th><th>Follower</th><th>Post a settimana</th><th>Mi piace e commenti, di solito</th><th>Ogni 100 follower</th></tr>
+        ${confronto.mio ? riga(confronto.mio, true) : ''}${confronto.profili.filter(p => nomi.some(n => n.toLowerCase() === p.nome.toLowerCase())).map(p => riga(p)).join('')}</table></div>
+        ${confronto.profili.filter(p => p.migliori?.length && nomi.some(n => n.toLowerCase() === p.nome.toLowerCase())).map(p => `<details class="sc-migliori"><summary>I post migliori di @${esc(p.nome)}</summary>${p.migliori.map(x => `<p>${L.urlSicuro(x.link) ? `<a class="sc-link" href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.testo)}</a>` : esc(x.testo)}<small>${L.num(x.interazioni)} mi piace e commenti${x.data ? ' · ' + esc(L.dataBreve(x.data)) : ''}</small></p>`).join('')}</details>`).join('')}` : ''}
+      ${attesa.length ? `<p class="sc-nota">In attesa del prossimo aggiornamento: ${attesa.map(n => '@' + esc(n)).join(', ')}. ${confronto?.mancanti?.length ? 'Non letti l\'ultima volta (profilo personale o nome sbagliato): ' + confronto.mancanti.map(n => '@' + esc(n)).join(', ') + '.' : ''}</p>` : ''}
+      <p class="sc-nota">Solo profili aziendali o creator, e solo ciò che è pubblico. Fino a 8, aggiornati una volta al giorno.</p>
+    </section>`;
 }

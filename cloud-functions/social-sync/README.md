@@ -28,6 +28,25 @@ Prima vanno pubblicate le regole Firestore di `social_contenuti` e
 4. Console → **API e servizi** → abilita **Google Drive API**.
 5. Aggiungi all'attività del lunedì il passo scritto in `routine-lunedi.md`.
 
+## B. Riassunto per la routine, pubblico, storie e altri profili
+
+1. Nella cartella Drive c'è `hub-riassunto.txt` (lo crea il proprietario: un
+   account di servizio non può creare file). *Condividi* → l'account del passo A
+   come **Editor**, solo su questo file.
+2. Aggiungi all'attività del lunedì il PASSO 2b di `routine-lunedi.md`.
+3. Pubblico (`follower_demographics`), storie e confronto
+   (`business_discovery`) usano il token di Meta già configurato. L'elenco dei
+   profili da confrontare si sceglie nella Hub: Risultati → Pubblico.
+
+## C. Riepilogo del lunedì su Telegram
+
+1. Ripubblica `telegram-bot` (ha il reparto nuovo `social`).
+2. Crea il gruppo, aggiungi il bot e scrivi `/collega social <codice>`. Il
+   messaggio contiene la spesa delle campagne: nel gruppo solo chi può vederla.
+3. In `social-sync` aggiungi la variabile `TELEGRAM_BOT_TOKEN` (lo stesso del bot).
+4. Cloud Scheduler: job `social-riepilogo`, frequenza `30 8 * * 1`, fuso Italia,
+   POST sull'URL della funzione con `?azione=riepilogo`, intestazione `X-Sync-Token`.
+
 ## 1. Token di Meta (una volta sola)
 
 Serve un account Business che gestisca sia la pagina Facebook sia l'Instagram

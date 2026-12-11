@@ -46,6 +46,7 @@ REPARTI = {
     'reception':    '🛎️ Reception',
     'ristorazione': '🍽️ Ristorazione',
     'market':       '🛍️ Market',
+    'social':       '📊 Social',
 }
 
 EMOJI_STATO = {'checkout_ok': '🧹', 'da_pulire': '🧹', 'pronta': '✅', 'occupata': '🛏️', 'non_disponibile': '🚫'}

@@ -4,8 +4,9 @@
 //
 // avvia(onContenuti, onCopertine, onErrore) · salva(id, campi) · crea(dati, id?)
 // elimina(id) · copertina(id, dataUrl) · importa(lista, immagini, profilo) → { contenuti, immagini }
-// onCopertine riceve (Map id → immagine, profilo, storico, campagne): gli ultimi tre
-// stanno nei documenti social_copertine/_profilo, _storico e _campagne.
+// onCopertine riceve (Map id → immagine, profilo, storico, campagne, extra), letti dai
+// documenti social_copertine/_profilo, _storico, _campagne; extra: _pubblico, _storie,
+// _confronto e _confronto_lista (l'elenco scelto, l'unico che scrive la Hub).
 
 export const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname)
   && new URLSearchParams(location.search).has('demo');
@@ -15,7 +16,7 @@ export const nuovoId = () => 'c' + Date.now().toString(36) + Math.random().toStr
 async function memoria() {
   const contenuti = new Map();
   const copertine = new Map();
-  let profilo = null, storico = null, campagne = null;
+  let profilo = null, storico = null, campagne = null, extra = {};
   let suC = () => {}, suI = () => {};
   const avvisa = () => suC([...contenuti].map(([id, d]) => ({ id, ...structuredClone(d) })));
   return {
@@ -35,20 +36,25 @@ async function memoria() {
         const r = await fetch('_import/campagne-demo.json', { cache: 'no-store' });
         if (r.ok) campagne = await r.json();
       } catch (e) { /* senza file la vista resta vuota */ }
-      avvisa(); suI(copertine, profilo, storico, campagne);
+      try {   // facoltativo: pubblico, storie e altri profili inventati
+        const r = await fetch('_import/pubblico-demo.json', { cache: 'no-store' });
+        if (r.ok) extra = await r.json();
+      } catch (e) { /* senza file la vista resta vuota */ }
+      avvisa(); suI(copertine, profilo, storico, campagne, extra);
     },
     async salva(id, campi) { contenuti.set(id, { ...contenuti.get(id), ...structuredClone(campi) }); avvisa(); },
     async crea(dati, id = nuovoId()) { contenuti.set(id, structuredClone(dati)); avvisa(); return id; },
     async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
-    async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico, campagne); avvisa(); },
+    async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico, campagne, extra); avvisa(); },
     async caricaVideo(id, file, avanzamento) { avanzamento(100); return { video: URL.createObjectURL(file), nome: file.name }; },
     async importa(lista, immagini = [], nuovoProfilo) {
       const n = { contenuti: 0, immagini: 0 };
       lista.forEach(({ id, ...d }) => { if (!contenuti.has(id)) { contenuti.set(id, d); n.contenuti++; } });
       immagini.forEach(([id, img]) => { if (!copertine.has(id)) { copertine.set(id, img); n.immagini++; } });
       profilo ||= nuovoProfilo || null;
-      suI(copertine, profilo, storico, campagne); avvisa(); return n;
+      suI(copertine, profilo, storico, campagne, extra); avvisa(); return n;
     },
+    async listaConfronto(nomi) { extra = { ...extra, lista: { nomi } }; suI(copertine, profilo, storico, campagne, extra); },
   };
 }
 
@@ -80,9 +86,14 @@ async function firestore() {
           new Map(s.docs.filter(d => !d.id.startsWith('_')).map(d => [d.id, d.data().img])),
           s.docs.find(d => d.id === '_profilo')?.data(),
           s.docs.find(d => d.id === '_storico')?.data(),
-          s.docs.find(d => d.id === '_campagne')?.data()), onErrore);
+          s.docs.find(d => d.id === '_campagne')?.data(),
+          Object.fromEntries(['pubblico', 'storie', 'confronto', ['lista', 'confronto_lista']].map(x => {
+            const [chiave, doc] = Array.isArray(x) ? x : [x, x];
+            return [chiave, s.docs.find(d => d.id === '_' + doc)?.data()];
+          }))), onErrore);
     },
     salva: (id, campi) => fs.updateDoc(rif(id), campi),
+    listaConfronto: nomi => fs.setDoc(rifImg('_confronto_lista'), { nomi }),
     async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },
     async elimina(id) { await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
     copertina: (id, img) => img ? fs.setDoc(rifImg(id), { img }) : fs.deleteDoc(rifImg(id)),

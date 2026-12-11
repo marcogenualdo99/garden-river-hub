@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=25';
-import * as S from './scheda.js?v=25';
-import * as A from './analisi.js?v=25';
-import * as V from './analisi-viste.js?v=25';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=25';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=25';
+import * as L from './logica.js?v=26';
+import * as S from './scheda.js?v=26';
+import * as A from './analisi.js?v=26';
+import * as V from './analisi-viste.js?v=26';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=26';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=26';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -19,6 +19,7 @@ let copertine = new Map();
 let datiProfilo = {};      // foto, numeri e storie in evidenza dei profili veri
 let campagne = null;       // pubblicita' di Meta, lette dalla funzione cloud
 let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
+let extra = {};            // pubblico, storie e altri profili
 const ui = {
   vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   scelto: null,        // contenuto da piazzare sul calendario
@@ -32,7 +33,7 @@ const ui = {
   ordina: 'condivisioni',
   canaleRis: 'instagram',
   periodo: 'tutto',
-  analisi: 'riepilogo',  // riepilogo | quando | ingredienti
+  analisi: 'riepilogo',  // riepilogo | quando | ingredienti | pubblico
   daSegnare: 5,
   ricetta: false,
   tutteRighe: false,
@@ -541,10 +542,11 @@ function vistaRisultati() {
   const r = L.riepilogo(contenuti, ui.canaleRis, ui.periodo, oggi());
   const conf = { ...L.CANALI_RIS[ui.canaleRis], colonne: r.colonne };
   const ig = ui.canaleRis === 'instagram';
-  const comandi = `<div class="sc-scelta">${segmenti('analisi', ui.analisi, [['riepilogo', 'Riepilogo'], ['quando', 'Giorno e ora'], ['ingredienti', 'Ingredienti']], 'Cosa analizzi')}</div>`
-    + barra(
+  const comandi = `<div class="sc-scelta">${segmenti('analisi', ui.analisi, [['riepilogo', 'Riepilogo'], ['quando', 'Giorno e ora'], ['ingredienti', 'Ingredienti'], ['pubblico', 'Pubblico']], 'Cosa analizzi')}</div>`
+    + (ui.analisi === 'pubblico' ? '' : barra(
       segmenti('canale-ris', ui.canaleRis, Object.entries(L.PIATTAFORME).map(([id, P]) => [id, `<i class="sc-punto pf-${id}"></i>${P.nome}`]), 'Piattaforma'),
-      ui.analisi === 'riepilogo' ? segmenti('periodo', ui.periodo, [['tutto', 'Tutto'], ['90', 'Ultimi 90 giorni'], ['estate', 'Estate']], 'Periodo') : '');
+      ui.analisi === 'riepilogo' ? segmenti('periodo', ui.periodo, [['tutto', 'Tutto'], ['90', 'Ultimi 90 giorni'], ['estate', 'Estate']], 'Periodo') : ''));
+  if (ui.analisi === 'pubblico') return comandi + V.vistaPubblico(extra);
   // Giorno/ora e ingredienti guardano tutto lo storico: per periodo i gruppi sarebbero troppo piccoli.
   if (ui.analisi === 'quando') return comandi + V.vistaQuando(contenuti, ui.canaleRis, datiProfilo[ui.canaleRis], oggi());
   if (ui.analisi === 'ingredienti') return comandi + V.vistaIngredienti(contenuti, ui.canaleRis, copertine, oggi(), ui.daSegnare);
@@ -1030,6 +1032,7 @@ const AZIONI = {
   periodo: el => { ui.periodo = el.dataset.v; ui.tutteRighe = false; },
   analisi: el => { ui.analisi = el.dataset.v; window.scrollTo(0, 0); },
   'altri-da-segnare': () => { ui.daSegnare += 10; },
+  'togli-profilo': el => prova(() => dati.listaConfronto((extra.lista?.nomi || []).filter(n => n !== el.dataset.v)), 'Tolto'),
   'crea-da-ricetta': async () => {
     const r = A.ricetta(contenuti, datiProfilo.instagram, oggi());
     if (!r) return;
@@ -1125,7 +1128,18 @@ document.addEventListener('input', e => {
   programmaSalvataggio();
 });
 
+// Il profilo da confrontare si scrive come nome, @nome o indirizzo.
+async function aggiungiProfilo() {
+  const nome = $('nome-profilo').value.trim().replace(/^.*instagram\.com\//i, '').replace(/^@/, '').split(/[/?]/)[0].toLowerCase();
+  if (!/^[a-z0-9._]{1,30}$/.test(nome)) return toast('Scrivi il nome del profilo, senza spazi', true);
+  const nomi = extra.lista?.nomi || [];
+  if (nomi.includes(nome)) return toast('C\'è già', true);
+  if (nomi.length >= 8) return toast('Al massimo 8 profili', true);
+  await prova(() => dati.listaConfronto([...nomi, nome]), 'Aggiunto');
+}
+
 document.addEventListener('submit', async e => {
+  if (e.target.id === 'aggiungi-profilo') { e.preventDefault(); return aggiungiProfilo(); }
   if (e.target.id !== 'cattura') return;
   e.preventDefault();
   const titolo = ui.nuovaIdea.trim();
@@ -1264,7 +1278,7 @@ async function avvia() {
         if (ui.giro) disegnaGiro();
         caricato();
       },
-      (mappa, p, s, c) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; disegna(); },
+      (mappa, p, s, c, x) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; extra = x || {}; disegna(); },
       errore);
   } catch (e) { errore(e); }
 }
