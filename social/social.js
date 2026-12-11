@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=28';
-import * as S from './scheda.js?v=28';
-import * as A from './analisi.js?v=28';
-import * as V from './analisi-viste.js?v=28';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=28';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=28';
+import * as L from './logica.js?v=29';
+import * as S from './scheda.js?v=29';
+import * as A from './analisi.js?v=29';
+import * as V from './analisi-viste.js?v=29';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=29';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=29';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -840,7 +840,7 @@ function anteprimaScheda() {
   const posizione = possibili.includes(scheda.posizione) ? scheda.posizione : possibili[0];
   const mappa = new Map(copertine);
   if (scheda.copertina) mappa.set(id, scheda.copertina); else mappa.delete(id);
-  const opzioni = { profilo: datiProfilo, copertine: mappa, scelto: id, pulito: false, bio: false, altro: ui.altro, zone: false,
+  const opzioni = { profilo: datiProfilo, copertine: mappa, scelto: id, pulito: false, bio: false, altro: ui.altro, zone: !!scheda.zone,
     video: videoProva.get(id) || b.uscita?.video || '' };
   const altri = miei().filter(x => x.id !== id && x.data && L.piattaformeDi(x).includes(canale))
     .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
@@ -849,7 +849,9 @@ function anteprimaScheda() {
   return `<h3>Come si vedrà</h3>
     ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
     ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
+    ${posizione === 'schermo' || posizione === 'storia' ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
     <div class="sc-ante-vista">${vista}</div>
+    ${scheda.zone && (posizione === 'schermo' || posizione === 'storia') ? '<p class="sc-nota">Nelle zone evidenziate i comandi dell\'app coprono il video: lì non mettere scritte o volti.</p>' : ''}
     ${lista.map(x => `<div class="sc-controllo no">${ICON('WARN', 16)}<span>${esc(x.testo)}</span></div>`).join('')}
     <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>`;
 }
@@ -1039,6 +1041,7 @@ const AZIONI = {
   },
   'ante-canale': el => { scheda.canale = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
   'ante-posizione': el => { scheda.posizione = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
+  'ante-zone': () => { scheda.zone = !scheda.zone; aggiornaAnteprima(); },
   passo: el => { scheda.passo = Number(el.dataset.v); disegnaScheda(); $('scheda-corpo').scrollTop = 0; },
   indietro: el => cambiaFase(el.dataset.v),
   gira: el => {
