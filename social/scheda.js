@@ -1,8 +1,8 @@
 // La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=30';
-import * as A from './analisi.js?v=30';
-import { sceltaIngrediente } from './analisi-viste.js?v=30';
+import * as L from './logica.js?v=32';
+import * as A from './analisi.js?v=32';
+import { sceltaIngrediente } from './analisi-viste.js?v=32';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -25,12 +25,21 @@ export function fasi(b, passo) {
 
 const avanti = (passo, testo) => `<div class="sc-azioni"><button class="sc-btn bordo" data-act="passo" data-v="${passo}">${testo}</button></div>`;
 
-function idea(b, aperte) {
+// Video e post di altri a cui ispirarsi.
+const riferimenti = (b, scritto) => `<div class="sc-riferimenti"><h3>Link di riferimento</h3>
+  ${(b.riferimenti || []).map((u, i) => `<div class="sc-riferimento"><a class="sc-link" href="${esc(L.urlSicuro(u))}" target="_blank" rel="noopener">${esc(L.nomeLink(u))}</a>
+    <button class="sc-link" data-act="togli-riferimento" data-i="${i}" aria-label="Togli il link">Togli</button></div>`).join('')}
+  <div class="sc-riferimento-nuovo"><input data-rif="nuovo" type="url" inputmode="url" value="${esc(scritto)}" placeholder="Incolla il link di un reel, un TikTok, un video…" aria-label="Nuovo link di riferimento" autocomplete="off" autocapitalize="none">
+    <button class="sc-btn bordo" data-act="aggiungi-riferimento">Aggiungi</button></div>
+</div>`;
+
+function idea(b, aperte, scritto) {
   const ispirazione = L.urlSicuro(b.ispirazione_url);
   return `<div class="sc-form">${area('nota', "L'idea", b.nota, 4, 'Di cosa parla, cosa ricordarsi')}
       ${scelte('pilastro', 'Argomento', b.pilastro, conVuoto(L.PILASTRI, b.pilastro))}
       ${scelte('fattibilita', 'Quando si può girare', b.fattibilita, conVuoto(L.FATTIBILITA, b.fattibilita))}
     </div>
+    ${riferimenti(b, scritto)}
     ${b.perche || ispirazione ? chiudibile('perche', 'Perché è stata proposta', aperte, `<p class="sc-testo">${esc(b.perche)}</p>
       ${ispirazione ? `<a class="sc-link" href="${esc(ispirazione)}" target="_blank" rel="noopener">Guarda il video di ${esc(b.ispirazione_account || 'ispirazione')}</a>` : ''}`) : ''}
     ${avanti(1, 'Scrivi lo script')}`;
@@ -143,8 +152,8 @@ function pubblica(b, admin, diagnosi) {
     ${admin ? programma(b) : ''}`;
 }
 
-export function corpo(b, copertina, aperte, passo, admin, { diagnosi = '', anteprima = '' } = {}) {
-  return passo === 0 ? idea(b, aperte) : passo === 1 ? script(b)
+export function corpo(b, copertina, aperte, passo, admin, { diagnosi = '', anteprima = '', link = '' } = {}) {
+  return passo === 0 ? idea(b, aperte, link) : passo === 1 ? script(b)
     : passo === 2 ? contenuto(b, copertina, aperte, admin, anteprima) : pubblica(b, admin, diagnosi);
 }
 

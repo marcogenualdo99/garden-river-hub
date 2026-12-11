@@ -497,3 +497,11 @@ export function votoInserzione(n, campagna, obiettivo) {
   const r = a.costo / b.costo;
   return r <= .8 ? { voto: 'bene', testo: 'Rende bene' } : r >= 1.3 ? { voto: 'male', testo: 'Costa troppo' } : { voto: 'media', testo: 'Nella media' };
 }
+
+// Un link scritto o incollato nei riferimenti, anche senza "https://". "" se non è un indirizzo.
+export function linkDa(testo) {
+  const t = String(testo || '').trim();
+  const u = urlSicuro(t) || (/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(t) ? 'https://' + t : '');
+  return /\s/.test(u) ? '' : u;
+}
+export const nomeLink = u => String(u).replace(/^https?:\/\/(www\.)?/i, '').replace(/\/?(\?.*)?$/, '');

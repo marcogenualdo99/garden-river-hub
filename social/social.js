@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=30';
-import * as S from './scheda.js?v=30';
-import * as A from './analisi.js?v=30';
-import * as V from './analisi-viste.js?v=30';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=30';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=30';
+import * as L from './logica.js?v=32';
+import * as S from './scheda.js?v=32';
+import * as A from './analisi.js?v=32';
+import * as V from './analisi-viste.js?v=32';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=32';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=32';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -760,6 +760,7 @@ function apriScheda(id) {
 function chiudiScheda(daStoria) {
   if (!scheda) return;
   const s = scheda;
+  if (L.linkDa(s.link)) { aggiungiRiferimento(); }   // incollato ma non ancora aggiunto
   if (!s.id && !(s.bozza.titolo || '').trim() && !L.uguale(s.bozza, s.base)
     && !confirm('Senza titolo non si salva. Chiudere lo stesso?')) {
     if (daStoria) history.pushState({ sopra: true }, '');
@@ -883,7 +884,7 @@ function disegnaScheda() {
   $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
   if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
   const diagnosi = V.bloccoDiagnosi(A.diagnosi({ ...b, id: scheda.id }, contenuti, oggi()));
-  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), { diagnosi, anteprima: scheda.passo === 2 ? anteprimaScheda() : '' });
+  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), { diagnosi, anteprima: scheda.passo === 2 ? anteprimaScheda() : '', link: scheda.link });
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
@@ -894,7 +895,7 @@ function ridisegnaScheda() {
   const corpo = $('scheda-corpo');
   const y = corpo.scrollTop;
   const el = corpo.contains(document.activeElement) ? document.activeElement : null;
-  const chiave = el && ['campo', 'scena', 'k', 'testo', 'metrica', 'piattaforma'].filter(k => el.dataset[k] !== undefined)
+  const chiave = el && ['campo', 'scena', 'k', 'testo', 'metrica', 'piattaforma', 'rif'].filter(k => el.dataset[k] !== undefined)
     .map(k => `[data-${k}="${el.dataset[k]}"]`).join('');
   const cursore = el?.selectionStart;
   tenendoIlVideo(disegnaScheda);
@@ -904,6 +905,15 @@ function ridisegnaScheda() {
     nuovo.focus({ preventScroll: true });
     if (cursore != null && nuovo.setSelectionRange) nuovo.setSelectionRange(cursore, cursore);
   }
+}
+
+function aggiungiRiferimento() {
+  const link = L.linkDa(scheda.link);
+  if (!link) return toast('Incolla un link, per esempio instagram.com/reel/…', true);
+  const lista = scheda.bozza.riferimenti || [];
+  scheda.link = '';
+  if (!lista.includes(link)) scheda.bozza.riferimenti = [...lista, link];
+  ridisegnaScheda(); programmaSalvataggio();
 }
 
 function cambiaFase(stato) {
@@ -979,7 +989,7 @@ async function rifai(id) {
     scene: (c.scene || []).map(s => ({ ...s, fatto: false })),
     piattaforme: L.piattaformeDi(c), tipo: L.tipoDi(c), testi: { ...(c.testi || {}) },
     nota: L.urlSicuro(c.permalink) ? 'Originale: ' + c.permalink : '',
-    ingredienti: A.ingredientiDi(c),
+    ingredienti: A.ingredientiDi(c), riferimenti: [...(c.riferimenti || [])],
     origine: 'rifatto', creato: Date.now(),
   };
   await prova(() => dati.crea(copia), 'Aggiunto alle idee');
@@ -1141,6 +1151,8 @@ const AZIONI = {
   'chiudi-scheda': () => chiudiScheda(),
   'togli-copertina': () => { scheda.copertina = ''; ridisegnaScheda(); if (scheda.id) prova(() => dati.copertina(scheda.id, ''), 'Copertina tolta'); },
   'aggiungi-scena': () => { scheda.bozza.scene = [...(scheda.bozza.scene || []), { sid: L.nuovoSid(), tempo: '', vede: '', dice: '', scritta: '', luogo: '', fatto: false }]; ridisegnaScheda(); programmaSalvataggio(); },
+  'aggiungi-riferimento': aggiungiRiferimento,
+  'togli-riferimento': el => { scheda.bozza.riferimenti = scheda.bozza.riferimenti.filter((_, i) => i !== Number(el.dataset.i)); ridisegnaScheda(); programmaSalvataggio(); },
   'togli-scena': el => { scheda.bozza.scene.splice(Number(el.dataset.i), 1); ridisegnaScheda(); programmaSalvataggio(); },
   'elimina-scheda': async () => {
     if (!confirm('Eliminare definitivamente questo contenuto?')) return;
@@ -1171,6 +1183,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.bozzaIdea !== undefined) { ui.nuovaIdea = t.value; return; }
   if (t.dataset.cerca !== undefined) { ui.cerca = t.value; $('elenco').innerHTML = elenco(); return; }
+  if (scheda && t.dataset.rif) { scheda.link = t.value; return; }
   if (!scheda || t.dataset.ingrediente) return;   // le scelte si salvano al "change"
   if (t.dataset.campo) scheda.bozza[t.dataset.campo] = t.value;
   else if (t.dataset.testo) scheda.bozza.testi = { ...scheda.bozza.testi, [t.dataset.testo]: t.value };
@@ -1254,6 +1267,7 @@ document.addEventListener('change', async e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && scheda && e.target.dataset?.rif) { e.preventDefault(); return aggiungiRiferimento(); }
   if (e.key !== 'Escape') return;
   if (scheda) chiudiScheda();
   else if (ui.giro) AZIONI['chiudi-giro']();

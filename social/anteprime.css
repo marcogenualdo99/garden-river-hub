@@ -179,10 +179,17 @@ button.evidenza { cursor: pointer; }
 .zona.dx { right: 0; }
 
 /* Comandi del video, fuori dal telefono */
-.video-con-comandi { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
-.video-comandi { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; width: 100%; max-width: 360px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.video-comandi button { min-height: 34px; padding: 0 12px; border: 1.5px solid var(--gray-300); border-radius: 10px; background: var(--white); color: var(--gray-900); font-family: var(--font); font-size: 12px; font-weight: 700; cursor: pointer; }
-.video-comandi input[type=range] { width: 100%; min-width: 0; accent-color: var(--green-700); }
-.video-comandi input[data-video="volume"] { grid-column: 2 / -1; }
-#scheda .video-comandi input { min-height: 0; padding: 0; border: none; }
+.video-con-comandi { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.video-comandi { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 340px; padding: 5px; border-radius: 999px; background: #111827; color: #fff; }
+.video-comandi button { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.video-comandi button[data-video="play"] { background: #fff; color: #111827; }
+.video-comandi button:focus-visible, .video-comandi input:focus-visible { outline: 2px solid #F2702A; outline-offset: 2px; }
+.video-comandi svg { width: 18px; height: 18px; }
+.video-comandi span { flex-shrink: 0; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.75); }
+#scheda .video-comandi input[type=range][data-video], .video-comandi input[type=range][data-video] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; width: auto; height: 22px; min-height: 0; margin: 0; padding: 0; border: none; background: transparent; cursor: pointer; --p: 0%; }
+.video-comandi input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--p), rgba(255,255,255,.28) var(--p)); }
+.video-comandi input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; }
+.video-comandi input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); }
+.video-comandi input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
+.video-comandi input::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 50%; background: #fff; }
 .tel video.foto { cursor: pointer; }

@@ -1,6 +1,6 @@
 // Profili e anteprime disegnati come le app. Solo HTML da dati: nessun accesso a
 // Firestore. Foto profilo, numeri e copertine arrivano da `o.profilo` e `o.copertine`.
-import * as L from './logica.js?v=30';
+import * as L from './logica.js?v=32';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -309,12 +309,20 @@ export function anteprima(c, canale, posizione, o) {
   return schermo.includes('<video') ? `<div class="video-con-comandi">${schermo}${comandiVideo}</div>` : schermo;
 }
 
+const SUONO = '<path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/>';
+const ICONE = {
+  riproduci: piena('<path d="M8 5.5v13l10.5-6.5z"/>'),
+  pausa: piena('<path d="M7 5h3.5v14H7zM13.500 5H17v14h-3.500z"/>'),
+  suono: linea(SUONO + '<path d="M15.500 9a4 4 0 0 1 0 6M18.500 6.500a7.500 7.500 0 0 1 0 11"/>'),
+  muto: linea(SUONO + '<path d="m16 9.500 5 5M21 9.500l-5 5"/>'),
+};
+
+// Una riga sola. Il volume è quello del dispositivo: qui basta acceso o spento.
 const comandiVideo = `<div class="video-comandi">
-  <button type="button" data-video="play">Pausa</button>
+  <button type="button" data-video="play" aria-label="Metti in pausa">${ICONE.pausa}</button>
   <input type="range" data-video="tempo" min="0" max="1000" value="0" aria-label="Punto del video">
   <span data-video="durata">0:00</span>
-  <button type="button" data-video="audio" aria-pressed="false">Attiva audio</button>
-  <input type="range" data-video="volume" min="0" max="100" value="100" aria-label="Volume">
+  <button type="button" data-video="audio" aria-label="Attiva l'audio">${ICONE.muto}</button>
 </div>`;
 
 const minuti = s => Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
@@ -325,12 +333,20 @@ function allinea(v) {
   const barra = v.closest('.video-con-comandi')?.querySelector('.video-comandi');
   if (!barra) return;
   const q = n => barra.querySelector(`[data-video="${n}"]`);
-  q('play').textContent = v.paused ? 'Riproduci' : 'Pausa';
-  q('tempo').value = v.duration > 0 ? Math.round(v.currentTime / v.duration * 1000) : 0;
+  // L'icona si cambia solo quando serve: ridisegnarla a ogni istante farebbe perdere il tocco.
+  const tasto = (n, icona, nome) => {
+    const el = q(n);
+    if (el.dataset.icona === icona) return;
+    el.dataset.icona = icona;
+    el.innerHTML = ICONE[icona];
+    el.setAttribute('aria-label', nome);
+  };
+  tasto('play', v.paused ? 'riproduci' : 'pausa', v.paused ? 'Riproduci' : 'Metti in pausa');
+  tasto('audio', v.muted ? 'muto' : 'suono', v.muted ? "Attiva l'audio" : "Togli l'audio");
+  const parte = v.duration > 0 ? v.currentTime / v.duration : 0;
+  q('tempo').value = Math.round(parte * 1000);
+  q('tempo').style.setProperty('--p', parte * 100 + '%');
   q('durata').textContent = `${minuti(v.currentTime)} / ${minuti(v.duration)}`;
-  q('audio').textContent = v.muted ? 'Attiva audio' : 'Togli audio';
-  q('audio').setAttribute('aria-pressed', !v.muted);
-  q('volume').value = Math.round(v.volume * 100);
 }
 
 if (typeof document !== 'undefined') {
@@ -345,8 +361,10 @@ if (typeof document !== 'undefined') {
     const cosa = e.target.dataset?.video;
     const v = cosa && videoDi(e.target);
     if (!v) return;
-    if (cosa === 'tempo' && v.duration > 0) v.currentTime = e.target.value / 1000 * v.duration;
-    if (cosa === 'volume') { v.volume = e.target.value / 100; v.muted = !v.volume; }
+    if (cosa === 'tempo' && v.duration > 0) {
+      v.currentTime = e.target.value / 1000 * v.duration;
+      e.target.style.setProperty('--p', e.target.value / 10 + '%');
+    }
   });
   // Gli eventi dei video non risalgono: si ascoltano in cattura.
   ['loadedmetadata', 'timeupdate', 'play', 'pause', 'volumechange', 'seeked'].forEach(tipo =>

@@ -1,7 +1,7 @@
 // L'HTML delle analisi (quando pubblicare, ingredienti, ricetta, diagnosi).
 // I comandi stanno in social.js.
-import * as L from './logica.js?v=30';
-import * as A from './analisi.js?v=30';
+import * as L from './logica.js?v=32';
+import * as A from './analisi.js?v=32';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const volte = n => L.num(n, 1) + '×';
