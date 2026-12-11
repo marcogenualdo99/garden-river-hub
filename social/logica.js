@@ -113,6 +113,11 @@ export function indici(c) {
     views: m.views,
     salvataggi: Number.isFinite(m.saves) ? m.saves * 1000 / m.views : NaN,
     condivisioni: Number.isFinite(m.shares) ? m.shares * 1000 / m.views : NaN,
+    // Solo dove Meta li concede: secondi guardati in media, persone raggiunte,
+    // quota di chi scorre via subito.
+    tenuta: Number.isFinite(m.tenuta) ? m.tenuta : NaN,
+    raggiunti: Number.isFinite(m.reach) ? m.reach : NaN,
+    salto: Number.isFinite(m.salto) ? m.salto : NaN,
   };
 }
 
@@ -314,7 +319,7 @@ export function perProgrammare(c, adesso = Date.now()) {
 // colonne che decidono cosa ha funzionato (non le sole visualizzazioni).
 export const CANALI_RIS = {
   instagram: { cosa: 'reel', qualita: ['salvataggi', 'condivisioni'], colonne: [
-    ['views', 'Visualizzazioni', 0], ['salvataggi', 'Salvataggi ogni 1.000', 1], ['condivisioni', 'Condivisioni ogni 1.000', 2]] },
+    ['views', 'Visualizzazioni', 0], ['salvataggi', 'Salvataggi ogni 1.000', 1], ['condivisioni', 'Condivisioni ogni 1.000', 2], ['tenuta', 'Secondi guardati', 1]] },
   tiktok: { cosa: 'video', qualita: ['reazioni', 'condivisioni'], colonne: [
     ['views', 'Visualizzazioni', 0], ['reazioni', 'Mi piace ogni 1.000', 1], ['condivisioni', 'Condivisioni ogni 1.000', 2]] },
   facebook: { cosa: 'post', qualita: ['reazioni', 'condivisioni'], colonne: [
@@ -364,6 +369,8 @@ export function riepilogo(contenuti, canale, periodo, oggiIso) {
   const tutti = contenuti.filter(c => c.stato === 'pubblicato' && numeriDi(c, canale));
   const righe = nelPeriodo(tutti, periodo, oggiIso).map(c => ({ c, n: numeriDi(c, canale) }));
   const mediane = Object.fromEntries(conf.colonne.map(([k]) => [k, mediana(righe.map(r => r.n[k]))]));
+  // Una colonna senza nemmeno un numero non si mostra.
+  const colonne = conf.colonne.filter(([k]) => righe.some(r => Number.isFinite(r.n[k])));
   // forza: quante volte il solito nelle colonne di qualita' (un valore anomalo conta al massimo 10)
   righe.forEach(r => {
     const v = conf.qualita.map(k => mediane[k] > 0 ? Math.min(10, r.n[k] / mediane[k]) : NaN).filter(Number.isFinite);
@@ -387,7 +394,7 @@ export function riepilogo(contenuti, canale, periodo, oggiIso) {
   const bene = dalMigliore.filter(r => r.forza > 1 && (!punta || serieDi(r.c) !== punta.nome)).slice(0, 3);
   const limite = piuGiorni(oggiIso, -7);
   const male = [...dalMigliore].reverse().filter(r => r.forza < .8 && r.c.data && r.c.data <= limite && !daPunta.includes(r)).slice(0, 3);
-  return { righe, mediane, serie, punta, meno, migliore, esempi: { punta: daPunta, bene, male } };
+  return { righe, colonne, mediane, serie, punta, meno, migliore, esempi: { punta: daPunta, bene, male } };
 }
 
 // ── Campagne pubblicitarie: indici e consigli ──────────────────────────────

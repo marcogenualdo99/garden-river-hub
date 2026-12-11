@@ -1,6 +1,8 @@
 // La scheda di un contenuto, in tre passi: Scrivi, Gira, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=24';
+import * as L from './logica.js?v=25';
+import * as A from './analisi.js?v=25';
+import { sceltaIngrediente } from './analisi-viste.js?v=25';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -99,14 +101,14 @@ function programma(b) {
   </section>`;
 }
 
-function pubblica(b, copertina, aperte, admin) {
+function pubblica(b, copertina, aperte, admin, diagnosi) {
   const online = L.urlSicuro(b.permalink);
   const altre = L.piattaformeDi(b).filter(p => p !== 'instagram');
   const m = b.metriche || {};
   return `${b.stato === 'pubblicato' ? `<h3>Com'è andata</h3><div class="sc-form">
       ${[['views', 'Visualizzazioni'], ['saves', 'Salvataggi'], ['shares', 'Condivisioni']].map(([k, n]) =>
         `<label class="sc-campo"><span>${n}</span><input type="number" min="0" data-metrica="${k}" value="${esc(m[k] ?? '')}"></label>`).join('')}
-    </div>` : ''}
+    </div>${diagnosi}` : ''}
     <div class="sc-form">
       ${campo('data', 'Giorno di uscita', b.data, 'type="date"')}
       ${campo('ora', 'Ora', b.ora, 'type="time"')}
@@ -126,11 +128,13 @@ function pubblica(b, copertina, aperte, admin) {
     </div>
     ${altre.length ? chiudibile('testi', 'Testo diverso per ' + altre.map(p => L.PIATTAFORME[p].nome).join(' e '), aperte, `<div class="sc-form">${altre.map(p => `<label class="sc-campo intero"><span>${L.PIATTAFORME[p].nome}</span>
       <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}
+    ${L.tipoDi(b) === 'storia' ? '' : chiudibile('ingredienti', "Cosa c'è nel video", aperte, `<div class="sc-form">${A.INGREDIENTI.map(i => sceltaIngrediente(i, A.ingredientiDi(b)[i.id], '')).join('')}</div>
+      <p class="sc-nota">Serve a confrontare i video tra loro in Risultati → Ingredienti.</p>`)}
     ${admin ? programma(b) : ''}`;
 }
 
-export function corpo(b, copertina, aperte, passo, admin) {
-  return passo === 0 ? scrivi(b, aperte) : passo === 1 ? gira(b) : pubblica(b, copertina, aperte, admin);
+export function corpo(b, copertina, aperte, passo, admin, diagnosi = '') {
+  return passo === 0 ? scrivi(b, aperte) : passo === 1 ? gira(b) : pubblica(b, copertina, aperte, admin, diagnosi);
 }
 
 // Riga in basso: un tasto solo per andare avanti, e come tornare indietro.

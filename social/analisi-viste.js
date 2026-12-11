@@ -1,0 +1,121 @@
+// L'HTML delle analisi (quando pubblicare, ingredienti, ricetta, diagnosi).
+// I comandi stanno in social.js.
+import * as L from './logica.js?v=25';
+import * as A from './analisi.js?v=25';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const volte = n => L.num(n, 1) + '×';
+const COSA = { instagram: 'Salvataggi e condivisioni', tiktok: 'Mi piace e condivisioni', facebook: 'Reazioni e condivisioni' };
+const PRIMA = { instagram: 'Visualizzazioni', tiktok: 'Visualizzazioni', facebook: 'Reazioni' };
+
+// Una riga per gruppo: due barre (visualizzazioni e gradimento), 1× = il solito.
+function barre(gruppi, canale, vincente) {
+  const max = Math.max(1.2, ...gruppi.filter(g => g.solido).flatMap(g => [g.volte, g.forza]));
+  const barra = (v, classe, nome) => `<span class="sc-doppia-riga" title="${nome}: ${volte(v)}">
+    <span class="sc-barretta"><i class="${classe}" style="width:${Math.min(100, Math.round(v / max * 100))}%"></i><u style="left:${Math.round(100 / max)}%"></u></span>
+    <b>${volte(v)}</b></span>`;
+  return `<div class="sc-legenda"><span><i></i>${PRIMA[canale]}</span><span><i class="due"></i>${COSA[canale]}</span></div>`
+    + gruppi.map(g => `<div class="sc-gruppo-riga ${vincente?.nome === g.nome ? 'primo' : ''}">
+      <span>${esc(g.nome)}<small>${g.quanti} video</small></span>
+      ${g.solido ? `<div>${barra(g.volte, '', PRIMA[canale])}${barra(g.forza, 'due', COSA[canale])}</div>`
+        : `<div class="sc-pochi">${g.quanti ? `Pochi per giudicare: ne servono ${A.MINIMO}` : 'Mai provato'}</div>`}
+    </div>`).join('');
+}
+
+export function vistaQuando(contenuti, canale, profilo, oggiIso) {
+  const q = A.quando(contenuti, canale, oggiIso);
+  if (!q.totale) return '<div class="sc-vuoto">Non ci sono ancora video usciti da almeno una settimana con i numeri.</div>';
+  const detto = [];
+  if (q.giorno) detto.push(`Il giorno che rende di più è <strong>${esc(q.giorno.nome)}</strong> (${volte(q.giorno.voto)} il tuo solito, su ${q.giorno.quanti} video).`);
+  if (q.fascia) detto.push(`La fascia che rende di più è <strong>${esc(q.fascia.nome.toLowerCase())}</strong> (${volte(q.fascia.voto)}, su ${q.fascia.quanti} video).`);
+  const limiti = [];
+  if (q.sbilanciato) limiti.push(`${q.sbilanciato.quanti} video su ${q.totale} sono usciti di ${q.sbilanciato.giorno.toLowerCase()}`);
+  if (q.fasciaSbilanciata) limiti.push(`${q.fasciaSbilanciata.quanti} su ${q.totale} nella fascia «${q.fasciaSbilanciata.fascia.toLowerCase()}»`);
+  const manca = !q.giorno || !q.fascia;
+
+  const online = canale === 'instagram' ? profilo?.online : null;
+  const picco = A.orePiene(online);
+  const max = picco.length ? Math.max(...online) : 0;
+
+  const celle = A.GIORNI.map(g => `<tr><th>${g.slice(0, 3)}</th>${A.FASCE.map(f => {
+    const x = q.incroci.get(`${g}|${f.nome}`);
+    if (!x) return '<td class="vuota">–</td>';
+    const tono = !x.solido ? 'poco' : x.voto >= 1.15 ? 'su' : x.voto <= .85 ? 'giu' : 'medio';
+    return `<td class="${tono}"><b>${x.solido ? volte(x.voto) : x.quanti}</b><small>${x.solido ? x.quanti + ' video' : 'video'}</small></td>`;
+  }).join('')}</tr>`).join('');
+
+  return `<section class="sc-card sc-analisi-blocco">
+      <h3>Quando conviene pubblicare</h3>
+      ${detto.map(t => `<p class="sc-verdetto">${t}</p>`).join('')}
+      ${manca ? `<p class="sc-verdetto">${!q.giorno && !q.fascia ? 'Non si può ancora dire quale giorno o ora siano migliori' : !q.giorno ? 'Sul giorno non si può ancora dire' : "Sull'ora non si può ancora dire"}${limiti.length ? ': ' + limiti.join(', ') : ''}.</p>
+        <p class="sc-nota">Per scoprirlo, pubblica qualche video di <strong>${esc(q.prova.giorno.toLowerCase())}</strong> o nella fascia <strong>${esc(q.prova.fascia.toLowerCase())}</strong>: ne bastano ${A.MINIMO} per cominciare a confrontare.</p>` : ''}
+    </section>
+    ${picco.length ? `<section class="sc-card sc-analisi-blocco">
+      <h3>Quando sono connessi i tuoi follower</h3>
+      <div class="sc-ore" role="img" aria-label="Follower connessi ora per ora">${online.map((v, h) => `<i class="${picco.includes(h) ? 'picco' : ''}" style="height:${Math.max(3, Math.round(v / max * 100))}%" title="Ore ${h}: ${L.num(v)} follower"></i>`).join('')}</div>
+      <div class="sc-asse"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+      <p class="sc-nota">Le ore più piene: ${picco.join(', ')} (ora italiana, media degli ultimi giorni, dato di Instagram).</p>
+    </section>` : ''}
+    <section class="sc-card sc-analisi-blocco"><h3>Per giorno della settimana</h3>${barre(q.giorni, canale, q.giorno)}</section>
+    <section class="sc-card sc-analisi-blocco"><h3>Per fascia oraria</h3>${barre(q.fasce.map(g => ({ ...g, nome: g.nome })), canale, q.fascia)}</section>
+    <section class="sc-card sc-analisi-blocco">
+      <h3>Giorno e ora insieme</h3>
+      <div class="sc-scorri-x"><table class="sc-griglia-ore"><tr><th></th>${A.FASCE.map(f => `<th>${f.nome}<small>${f.ore}</small></th>`).join('')}</tr>${celle}</table></div>
+      <p class="sc-nota">Con almeno ${A.MINIMO} video la casella mostra quante volte il solito (verde sopra, arancio sotto); con meno, solo quanti sono. Contano i video usciti da almeno una settimana.</p>
+    </section>`;
+}
+
+export const sceltaIngrediente = (i, valore, attributi) => `<label class="sc-campo"><span>${i.nome}</span><select ${attributi} data-ingrediente="${i.id}">
+  <option value="">–</option>${i.voci.map(v => `<option ${v === valore ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+
+export function vistaIngredienti(contenuti, canale, copertine, oggiIso, quanti) {
+  const blocchi = A.confronto(contenuti, canale, oggiIso);
+  const mancanti = A.daEtichettare(contenuti);
+  const lista = mancanti.slice(0, quanti);
+  return `<section class="sc-card sc-analisi-blocco">
+      <h3>Cosa hanno dentro i video che funzionano</h3>
+      <p class="sc-nota">1× (la tacca) = il tuo solito. «Chi si vede» e «Durata» sono in parte dedotti dal testo; «Come inizia» va detto a mano, qui sotto.</p>
+    </section>
+    ${blocchi.map(i => `<section class="sc-card sc-analisi-blocco">
+      <h3>${i.nome}</h3>
+      ${i.vincente ? `<p class="sc-verdetto">Rende di più <strong>${esc(i.vincente.nome)}</strong> (${volte(i.vincente.voto)} il tuo solito).</p>` : ''}
+      ${i.gruppi.length ? barre(i.gruppi, canale, i.vincente) : '<p class="sc-nota">Nessun video segnato.</p>'}
+      <p class="sc-nota">${i.segnati} video su ${i.totale} segnati.</p>
+    </section>`).join('')}
+    ${mancanti.length ? `<section class="sc-card sc-analisi-blocco">
+      <h3>Da segnare (${mancanti.length})</h3>
+      <p class="sc-nota">Bastano pochi secondi a video: si salva da solo, e il confronto qui sopra si aggiorna.</p>
+      ${lista.map(c => {
+        const ing = A.ingredientiDi(c);
+        const link = L.urlSicuro(c.permalink);
+        return `<div class="sc-etichetta-riga">
+          <div class="sc-risultato-titolo">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(c.titolo || 'Senza titolo')}</strong>
+            <small>${c.data ? esc(L.dataBreve(c.data)) : ''}${link ? ` · <a class="sc-link" href="${esc(link)}" target="_blank" rel="noopener">Guarda</a>` : ''}</small></span></div>
+          <div class="sc-form">${A.INGREDIENTI.map(i => sceltaIngrediente(i, ing[i.id], `data-id="${esc(c.id)}" id="ing-${i.id}-${esc(c.id)}"`)).join('')}</div>
+        </div>`;
+      }).join('')}
+      ${mancanti.length > lista.length ? '<button class="sc-btn bordo sc-mostra" data-act="altri-da-segnare">Mostra altri</button>' : ''}
+    </section>` : ''}`;
+}
+
+export function cartaRicetta(r, copertine, aperta) {
+  if (!r) return '';
+  return `<details class="sc-card sc-ricetta" data-ricetta ${aperta ? 'open' : ''}>
+    <summary><h3>La ricetta del prossimo contenuto</h3><small>${esc(r.voci.map(v => v.valore).join(' · '))}</small></summary>
+    <dl>${r.voci.map(v => `<div class="${v.prova ? 'prova' : ''}"><dt>${v.nome}</dt><dd><strong>${esc(v.valore)}</strong><small>${esc(v.perche)}</small></dd></div>`).join('')}</dl>
+    ${r.esempi.length ? `<p class="sc-nota">Tuoi video da cui prendere spunto:</p>
+      <div class="sc-ricetta-esempi">${r.esempi.map(c => `<button class="sc-risultato-titolo" data-act="apri" data-id="${esc(c.id)}">${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : '<i></i>'}<span><strong>${esc(c.titolo || 'Senza titolo')}</strong><small>${c.data ? esc(L.dataBreve(c.data)) : ''}</small></span></button>`).join('')}</div>` : ''}
+    ${r.mancaApertura ? '<p class="sc-nota">Per sapere anche come iniziare il video, segna i tuoi video in Risultati → Ingredienti.</p>' : ''}
+    <div class="sc-azioni"><button class="sc-btn" data-act="crea-da-ricetta">Crea il contenuto</button></div>
+  </details>`;
+}
+
+export function bloccoDiagnosi(d) {
+  if (!d) return '';
+  return `<section class="sc-diagnosi">
+    <h3>Perché è andato così</h3>
+    <ul>${d.righe.map(r => `<li class="${r.tono}">${esc(r.testo)}</li>`).join('')}</ul>
+    ${d.presto ? '<p class="sc-nota">È uscito da meno di una settimana: i numeri stanno ancora salendo.</p>' : ''}
+    ${d.conTenuta ? '' : '<p class="sc-nota">Per questo video non c\'è il tempo di visione.</p>'}
+  </section>`;
+}

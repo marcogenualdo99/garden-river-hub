@@ -649,18 +649,109 @@ def profilo_facebook(token, scarica):
     return {k: v for k, v in dati.items() if v is not None}
 
 
+# Meta non concede tutto a tutti i post: ogni gruppo si chiede a parte, cosi'
+# un rifiuto non fa perdere gli altri numeri. (nome Meta -> nome nella Hub)
+BASE = {'views': 'views', 'saved': 'saves', 'shares': 'shares'}
+EXTRA = (  # (gruppo, solo_reel)
+    ({'reach': 'reach'}, False),
+    ({'ig_reels_avg_watch_time': 'tenuta'}, True),   # millisecondi
+    ({'reels_skip_rate': 'salto'}, True),            # quota che scorre via subito
+)
+GUASTI_MASSIMI = 5   # dopo tanti rifiuti di fila un gruppo non si chiede piu' (per quel giro)
+
+
+def numeri_post(post, token, guasti):
+    def leggi(nomi):
+        r = graph(f"{post['id']}/insights", token, metric=','.join(nomi))
+        return {nomi[x['name']]: x['values'][0]['value'] for x in r['data'] if x['name'] in nomi and x.get('values')}
+
+    try:
+        numeri = leggi(BASE)
+    except Exception as e:  # alcuni post non hanno tutte le statistiche
+        print(f"Numeri di {post.get('shortcode')} non disponibili: {e}")
+        numeri = {}
+    for nomi, solo_reel in EXTRA:
+        chiave = next(iter(nomi))
+        if (solo_reel and post.get('media_type') != 'VIDEO') or guasti.get(chiave, 0) >= GUASTI_MASSIMI:
+            continue
+        try:
+            numeri.update(leggi(nomi))
+            guasti[chiave] = 0
+        except Exception as e:
+            guasti[chiave] = guasti.get(chiave, 0) + 1
+            print(f"{chiave} di {post.get('shortcode')} non disponibile: {e}")
+    if 'tenuta' in numeri:
+        numeri['tenuta'] = round(numeri['tenuta'] / 1000, 1)
+    return numeri
+
+
+ANALISI_PER_GIRO = 25
+
+
+def numeri_mancanti(db, contenuti, token, adesso):
+    """Tenuta e persone raggiunte dei post piu' vecchi degli ultimi QUANTI. Poche a
+    giro; ogni post si prova una volta sola, anche se Meta non risponde."""
+    mancano = {shortcode_di(c.get('permalink')): cid for cid, c in contenuti.items()
+               if shortcode_di(c.get('permalink')) and not c.get('analisiLetta')
+               and 'reach' not in (c.get('metriche') or {})}
+    n, dopo, guasti = 0, None, {}
+    for _ in range(5):   # al massimo 500 post indietro
+        if not mancano or n >= ANALISI_PER_GIRO:
+            break
+        parametri = {'limit': 100, 'fields': 'shortcode,media_type'}
+        if dopo:
+            parametri['after'] = dopo
+        pagina = graph(f'{IG_USER_ID}/media', token, **parametri)
+        for p in pagina.get('data') or []:
+            cid = mancano.get(p.get('shortcode'))
+            if not cid or n >= ANALISI_PER_GIRO:
+                continue
+            del mancano[p['shortcode']]
+            numeri = numeri_post(p, token, guasti)
+            if not numeri:   # niente del tutto: forse un problema passeggero, si riprova
+                continue
+            campi = {'metriche': {**(contenuti[cid].get('metriche') or {}), **numeri}, 'analisiLetta': adesso}
+            db.collection('social_contenuti').document(cid).update(campi)
+            contenuti[cid].update(campi)
+            n += 1
+        paging = pagina.get('paging') or {}
+        dopo = (paging.get('cursors') or {}).get('after') if paging.get('next') else None
+        if not dopo:
+            break
+    return n
+
+
+def ore_follower(valori):
+    """Follower connessi per ora italiana. Meta da' un dizionario ora->quanti per
+    ogni giorno, con le ore del Pacifico: qui si spostano e si fa la media."""
+    somme, giorni = [0] * 24, 0
+    for v in valori or []:
+        per_ora = v.get('value') or {}
+        if not per_ora or not v.get('end_time'):
+            continue
+        fine = datetime.strptime(v['end_time'], '%Y-%m-%dT%H:%M:%S%z')
+        for ora, quanti in per_ora.items():
+            istante = fine + timedelta(hours=int(ora))
+            somme[istante.astimezone(ROMA).hour] += quanti
+        giorni += 1
+    return [round(x / giorni) for x in somme] if giorni else None
+
+
+def follower_online(token):
+    ora = datetime.now(timezone.utc)
+    r = graph(f'{IG_USER_ID}/insights', token, metric='online_followers', period='lifetime',
+              since=int((ora - timedelta(days=15)).timestamp()), until=int(ora.timestamp()))
+    return ore_follower(r['data'][0]['values']) if r.get('data') else None
+
+
 def aggiorna_meta(db, token, adesso):
     posts = graph(f'{IG_USER_ID}/media', token, limit=QUANTI,
                   fields='shortcode,caption,media_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count')['data']
 
+    guasti = {}
+
     def numeri_di(post):
-        try:
-            r = graph(f"{post['id']}/insights", token, metric='views,saved,shares')
-        except Exception as e:  # alcuni post non hanno tutte le statistiche
-            print(f"Numeri di {post.get('shortcode')} non disponibili: {e}")
-            return {}
-        nomi = {'views': 'views', 'saved': 'saves', 'shares': 'shares'}
-        return {nomi[x['name']]: x['values'][0]['value'] for x in r['data'] if x['name'] in nomi}
+        return numeri_post(post, token, guasti)
 
     prima = {d.id: ((d.to_dict() or {}).get('metriche') or {}).get('views') for d in db.collection('social_contenuti').stream()}
     prima = {k: v for k, v in prima.items() if isinstance(v, (int, float))}
@@ -671,8 +762,18 @@ def aggiorna_meta(db, token, adesso):
         conti['copertine'] += copertine_mancanti(db, contenuti, token, immagine)
     except Exception as e:
         print(f'Copertine vecchie non recuperate: {e}')
+    try:
+        conti['analisi'] = numeri_mancanti(db, contenuti, token, adesso)
+    except Exception as e:
+        print(f'Numeri dei post vecchi non recuperati: {e}')
 
     profilo = {'aggiornato': adesso, 'instagram': profilo_instagram(token, immagine)}
+    try:
+        online = follower_online(token)
+        if online:
+            profilo['instagram']['online'] = online
+    except Exception as e:
+        print(f'Follower connessi non disponibili: {e}')
     try:
         token_pagina = graph(FB_PAGE_ID, token, fields='access_token').get('access_token', token)
         profilo['facebook'] = profilo_facebook(token_pagina, immagine)

@@ -1,9 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=24';
-import * as S from './scheda.js?v=24';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=24';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=24';
+import * as L from './logica.js?v=25';
+import * as S from './scheda.js?v=25';
+import * as A from './analisi.js?v=25';
+import * as V from './analisi-viste.js?v=25';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=25';
+import { anteprima, posizioni, profilo } from './anteprime.js?v=25';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -30,6 +32,9 @@ const ui = {
   ordina: 'condivisioni',
   canaleRis: 'instagram',
   periodo: 'tutto',
+  analisi: 'riepilogo',  // riepilogo | quando | ingredienti
+  daSegnare: 5,
+  ricetta: false,
   tutteRighe: false,
   campagna: 'tutte',
   adsLivello: 'campagne',
@@ -225,6 +230,7 @@ function vistaMiei() {
 
 function vistaProduzione() {
   return `<div class="sc-scelta">${segmenti('parte', ui.parte, [['piano', 'Proposte'], ['miei', 'I miei contenuti']], 'Cosa guardi')}</div>`
+    + V.cartaRicetta(A.ricetta(contenuti, datiProfilo.instagram, oggi()), copertine, ui.ricetta)
     + (ui.parte === 'miei' ? vistaMiei() : vistaPiano());
 }
 
@@ -532,29 +538,33 @@ function partenze() {
 }
 
 function vistaRisultati() {
-  const conf = L.CANALI_RIS[ui.canaleRis];
   const r = L.riepilogo(contenuti, ui.canaleRis, ui.periodo, oggi());
+  const conf = { ...L.CANALI_RIS[ui.canaleRis], colonne: r.colonne };
   const ig = ui.canaleRis === 'instagram';
-  const comandi = barra(
-    segmenti('canale-ris', ui.canaleRis, Object.entries(L.PIATTAFORME).map(([id, P]) => [id, `<i class="sc-punto pf-${id}"></i>${P.nome}`]), 'Piattaforma'),
-    segmenti('periodo', ui.periodo, [['tutto', 'Tutto'], ['90', 'Ultimi 90 giorni'], ['estate', 'Estate']], 'Periodo'));
+  const comandi = `<div class="sc-scelta">${segmenti('analisi', ui.analisi, [['riepilogo', 'Riepilogo'], ['quando', 'Giorno e ora'], ['ingredienti', 'Ingredienti']], 'Cosa analizzi')}</div>`
+    + barra(
+      segmenti('canale-ris', ui.canaleRis, Object.entries(L.PIATTAFORME).map(([id, P]) => [id, `<i class="sc-punto pf-${id}"></i>${P.nome}`]), 'Piattaforma'),
+      ui.analisi === 'riepilogo' ? segmenti('periodo', ui.periodo, [['tutto', 'Tutto'], ['90', 'Ultimi 90 giorni'], ['estate', 'Estate']], 'Periodo') : '');
+  // Giorno/ora e ingredienti guardano tutto lo storico: per periodo i gruppi sarebbero troppo piccoli.
+  if (ui.analisi === 'quando') return comandi + V.vistaQuando(contenuti, ui.canaleRis, datiProfilo[ui.canaleRis], oggi());
+  if (ui.analisi === 'ingredienti') return comandi + V.vistaIngredienti(contenuti, ui.canaleRis, copertine, oggi(), ui.daSegnare);
   if (!r.righe.length) {
     return comandi + vuoto(`Nessun numero di ${L.PIATTAFORME[ui.canaleRis].nome} in questo periodo.`) + (ig ? andamento() : '');
   }
   const ordine = conf.colonne.some(([k]) => k === ui.ordina) ? ui.ordina : 'condivisioni';
   const lista = [...r.righe].sort((a, b) => (b.n[ordine] || 0) - (a.n[ordine] || 0));
   const visibili = ui.tutteRighe ? lista : lista.slice(0, 10);
-  const breve = { views: 'Più visti', salvataggi: 'Più salvati', condivisioni: 'Più condivisi', reazioni: ui.canaleRis === 'tiktok' ? 'Più piaciuti' : 'Più reazioni', commenti: 'Più commentati' };
+  const breve = { views: 'Più visti', salvataggi: 'Più salvati', condivisioni: 'Più condivisi', reazioni: ui.canaleRis === 'tiktok' ? 'Più piaciuti' : 'Più reazioni', commenti: 'Più commentati', tenuta: 'Più guardati' };
   return `${comandi}${inBreve(r, conf)}${consigli(r, conf)}${perSerie(r, conf)}${ig ? andamento() + partenze() + ideeRealizzate(r.mediane) : ''}
     <h3 class="sc-ris-titolo">Classifica</h3>
     ${barra(segmenti('ordina', ordine, conf.colonne.map(([k]) => [k, breve[k]]), 'Ordina'), '<span class="sc-nota">In verde quante volte il tuo solito, da 1,5× in su.</span>')}
     <div class="sc-card sc-tabella">
-      <div class="sc-risultato sc-risultato-testa">
+      <div class="sc-risultato sc-risultato-testa" style="--colonne:${conf.colonne.length}">
         <span class="sc-risultato-titolo">Contenuto</span>
         ${conf.colonne.map(([k, nome, dec]) => `<span class="sc-numero">${nome}<small>di solito ${L.num(r.mediane[k], dec)}</small></span>`).join('')}
         <span class="sc-risultato-azione"></span>
       </div>
-    ${visibili.map(({ c, n }) => `<div class="sc-risultato">
+    ${visibili.map(({ c, n }) => `<div class="sc-risultato" style="--colonne:${conf.colonne.length}">
         ${voce(c, c.data ? esc(L.dataBreve(c.data)) : '')}
         ${conf.colonne.map(([k, nome, dec]) => cella(n[k], r.mediane[k], nome, dec)).join('')}
         <span class="sc-risultato-azione"><button class="sc-btn bordo" data-act="rifai" data-id="${esc(c.id)}">Rifallo</button></span>
@@ -822,7 +832,8 @@ function disegnaScheda() {
   const b = scheda.bozza;
   $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
   if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
-  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin());
+  const diagnosi = V.bloccoDiagnosi(A.diagnosi({ ...b, id: scheda.id }, contenuti, oggi()));
+  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), diagnosi);
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
@@ -874,6 +885,17 @@ function preparaCopertina(file) {
   });
 }
 
+// La durata del video scelto compila da sola l'ingrediente "Durata".
+const durataDi = file => new Promise(ok => {
+  const v = document.createElement('video');
+  const url = URL.createObjectURL(file);
+  const fine = s => { URL.revokeObjectURL(url); ok(s); };
+  v.preload = 'metadata';
+  v.onloadedmetadata = () => fine(v.duration);
+  v.onerror = () => fine(0);
+  v.src = url;
+});
+
 async function caricaUscita(file) {
   const s = scheda;
   if (!/^video\/(mp4|quicktime)$/.test(file.type)) return toast('Serve un video MP4 o MOV', true);
@@ -884,7 +906,9 @@ async function caricaUscita(file) {
   try {
     const caricato = await dati.caricaVideo(s.id, file, p => { const el = $('sc-caricamento'); if (el) el.textContent = `Caricamento ${p}%`; });
     s.bozza.uscita = caricato;
-    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato });
+    const durata = A.fasciaDurata(await durataDi(file));
+    if (durata) s.bozza.ingredienti = { ...s.bozza.ingredienti, durata };
+    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
     toast('Video caricato');
   } catch (e) {
     console.error(e);
@@ -903,6 +927,7 @@ async function rifai(id) {
     scene: (c.scene || []).map(s => ({ ...s, fatto: false })),
     piattaforme: L.piattaformeDi(c), tipo: L.tipoDi(c), testi: { ...(c.testi || {}) },
     nota: L.urlSicuro(c.permalink) ? 'Originale: ' + c.permalink : '',
+    ingredienti: A.ingredientiDi(c),
     origine: 'rifatto', creato: Date.now(),
   };
   await prova(() => dati.crea(copia), 'Aggiunto alle idee');
@@ -1003,6 +1028,19 @@ const AZIONI = {
   },
   'ads-tutto': () => { ui.adsDentro = null; },
   periodo: el => { ui.periodo = el.dataset.v; ui.tutteRighe = false; },
+  analisi: el => { ui.analisi = el.dataset.v; window.scrollTo(0, 0); },
+  'altri-da-segnare': () => { ui.daSegnare += 10; },
+  'crea-da-ricetta': async () => {
+    const r = A.ricetta(contenuti, datiProfilo.instagram, oggi());
+    if (!r) return;
+    const id = nuovoId();
+    const titolo = 'Nuovo video' + (r.campi.pilastro ? ' · ' + r.campi.pilastro : '');
+    const nota = 'Dalla ricetta:\n' + r.voci.map(v => `${v.nome}: ${v.valore} (${v.perche})`).join('\n');
+    const ok = await prova(() => dati.crea({ ...NUOVO(), ...r.campi, titolo, nota, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome }, id), 'Aggiunto ai tuoi contenuti');
+    if (!ok) return;
+    ui.parte = 'miei'; disegna();
+    if (trova(id)) apriScheda(id);
+  },
   'tutte-righe': () => { ui.tutteRighe = !ui.tutteRighe; },
   nuovo: () => { ui.parte = 'miei'; disegna(); apriScheda(null); },
   apri: el => { ui.scelto = null; apriScheda(el.dataset.id); },
@@ -1058,7 +1096,7 @@ const AZIONI = {
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
-const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
 
 document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
@@ -1072,7 +1110,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.bozzaIdea !== undefined) { ui.nuovaIdea = t.value; return; }
   if (t.dataset.cerca !== undefined) { ui.cerca = t.value; $('elenco').innerHTML = elenco(); return; }
-  if (!scheda) return;
+  if (!scheda || t.dataset.ingrediente) return;   // le scelte si salvano al "change"
   if (t.dataset.campo) scheda.bozza[t.dataset.campo] = t.value;
   else if (t.dataset.testo) scheda.bozza.testi = { ...scheda.bozza.testi, [t.dataset.testo]: t.value };
   else if (t.dataset.scena !== undefined) scheda.bozza.scene = scheda.bozza.scene.map((x, i) => i === Number(t.dataset.scena) ? { ...x, [t.dataset.k]: t.type === 'checkbox' ? t.checked : t.value } : x);
@@ -1107,6 +1145,18 @@ document.addEventListener('change', async e => {
     return caricaUscita(file);
   }
   if (t.dataset.filtroBanca !== undefined) { ui.quandoBanca = t.value; disegna(); }
+  // Ingredienti: nella scheda entrano nella bozza, dall'elenco si salvano subito.
+  if (t.dataset.ingrediente) {
+    const k = t.dataset.ingrediente;
+    if (t.dataset.id) {
+      const c = trova(t.dataset.id);
+      if (c) await salva(c.id, { ingredienti: { ...c.ingredienti, [k]: t.value } });
+    } else if (scheda) {
+      scheda.bozza.ingredienti = { ...scheda.bozza.ingredienti, [k]: t.value };
+      programmaSalvataggio();
+    }
+    return;
+  }
   if (t.id === 'file-import' && t.files[0]) { await importaFile(t.files[0]); t.value = ''; }
   if (t.dataset.piattaforma) {
     const scelte = [...document.querySelectorAll('[data-piattaforma]')].filter(x => x.checked).map(x => x.dataset.piattaforma);
@@ -1144,6 +1194,7 @@ document.addEventListener('toggle', e => {
   const d = e.target;
   if (d.dataset?.parte && scheda) scheda.aperte[d.open ? 'add' : 'delete'](d.dataset.parte);
   if (d.dataset?.gruppo === 'banca') ui.banca = d.open;
+  if (d.dataset?.ricetta !== undefined) ui.ricetta = d.open;
   if (d.dataset?.proposta) ui.schede[d.open ? 'add' : 'delete'](d.dataset.proposta);
 }, true);
 
