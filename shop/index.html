@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Shop · Garden River</title>
 <link rel="apple-touch-icon" href="../logo-hub-app.jpg">
 <link rel="icon" type="image/png" href="../logo-hub-app.jpg">
@@ -572,7 +572,7 @@ function cardOrdine(o) {
   if (o.stato !== 'annullato') btn.push(`<button class="sh-btn" onclick="segnaPagato('${o.id}',${!pagato})">${pagato ? 'Segna da pagare' : 'Segna pagato'}</button>`);
   if (attivo) btn.push(`<button class="sh-btn d" onclick="annullaOrdine('${o.id}')">Annulla</button>`);
   const foto = o.stato === 'annullato' ? '' : o.foto_consegna
-    ? `<div class="sh-fc"><img src="${o.foto_consegna}" alt="Foto della consegna" onclick="apriFotoConsegna('${o.id}')"><small>Foto della consegna${o.foto_consegna_il ? '<br>' + esc(fmtQuando(o.foto_consegna_il)) : ''}<br>L'ospite la vede nel suo ordine.</small>
+    ? `<div class="sh-fc"><img src="${o.foto_consegna}" alt="Foto della consegna" loading="lazy" decoding="async" onclick="apriFotoConsegna('${o.id}')"><small>Foto della consegna${o.foto_consegna_il ? '<br>' + esc(fmtQuando(o.foto_consegna_il)) : ''}<br>L'ospite la vede nel suo ordine.</small>
         <button class="sh-btn" onclick="fotoConsegna('${o.id}')">Cambia</button><button class="sh-ic" aria-label="Rimuovi foto" onclick="togliFotoConsegna('${o.id}')">${ICONS.TRASH}</button></div>`
     : '';
   return `<div class="sh-ord ${o.stato}">
