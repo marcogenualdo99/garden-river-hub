@@ -1,6 +1,6 @@
 // Profili e anteprime disegnati come le app. Solo HTML da dati: nessun accesso a
 // Firestore. Foto profilo, numeri e copertine arrivano da `o.profilo` e `o.copertine`.
-import * as L from './logica.js?v=33';
+import * as L from './logica.js?v=44';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -86,7 +86,7 @@ export function posizioni(canale, tipo) {
 }
 
 function media(c, o, id, conVideo) {
-  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" autoplay muted loop playsinline></video>`;
+  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" autoplay muted loop playsinline preload="auto"></video>`;
   const img = o.copertine.get(id);
   return img ? `<img class="foto" src="${esc(img)}" alt="">`
     : `<span class="foto senza">${esc(c.copertinaTesto || c.titolo || 'Senza titolo')}</span>`;
@@ -102,7 +102,8 @@ function testo(c, canale, taglio, aperto, prefisso = '') {
     ? `<button class="altro" data-act="altro">${aperto ? ' meno' : '... ' + altro}</button>` : ''}`;
 }
 
-const zone = o => o.zone ? '<i class="zona su"></i><i class="zona giu"></i><i class="zona sx"></i><i class="zona dx"></i>' : '';
+export const ZONE_HTML = '<i class="zona su"></i><i class="zona giu"></i><i class="zona sx"></i><i class="zona dx"></i>';
+const zone = o => o.zone ? ZONE_HTML : '';
 
 // Cornice di telefono: testata e barra in basso restano ferme, il centro scorre.
 const telefono = (classe, testa, corpo, barra, chiave) => `<div class="tel ${classe}">

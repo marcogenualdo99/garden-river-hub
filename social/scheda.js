@@ -1,8 +1,8 @@
 // La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=33';
-import * as A from './analisi.js?v=33';
-import { sceltaIngrediente } from './analisi-viste.js?v=33';
+import * as L from './logica.js?v=44';
+import * as A from './analisi.js?v=44';
+import { sceltaIngrediente } from './analisi-viste.js?v=44';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -33,15 +33,26 @@ const riferimenti = (b, scritto) => `<div class="sc-riferimenti"><h3>Link di rif
     <button class="sc-btn bordo" data-act="aggiungi-riferimento">Aggiungi</button></div>
 </div>`;
 
+const quandoLeggibile = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function cronologia(b, aperte) {
+  const reg = [...(b.registro || [])].reverse();
+  const ultima = b.aggiornato && b.aggiornatoDa ? `Ultima modifica: ${esc(b.aggiornatoDa)}, ${esc(quandoLeggibile(b.aggiornato))}` : '';
+  if (!reg.length && !ultima && !b.creatoDa) return '';
+  return chiudibile('cronologia', 'Cronologia' + (ultima ? ` <small>${ultima}</small>` : ''), aperte, `<ul class="sc-cronologia">
+    ${reg.map(r => `<li><span>${esc(quandoLeggibile(r.quando))}</span><strong>${esc(r.chi)}</strong> ${esc(r.cosa)}</li>`).join('')}
+    ${b.creatoDa && !reg.length ? `<li><strong>${esc(b.creatoDa)}</strong> ha creato questo contenuto</li>` : ''}</ul>`);
+}
+
 function idea(b, aperte, scritto) {
   const ispirazione = L.urlSicuro(b.ispirazione_url);
   return `<div class="sc-form">${area('nota', "L'idea", b.nota, 4, 'Di cosa parla, cosa ricordarsi')}
-      ${scelte('pilastro', 'Argomento', b.pilastro, conVuoto(L.PILASTRI, b.pilastro))}
+      ${scelte('pilastro', 'Categoria', L.categoriaDi(b), conVuoto(L.PILASTRI, L.categoriaDi(b)))}
       ${scelte('fattibilita', 'Quando si può girare', b.fattibilita, conVuoto(L.FATTIBILITA, b.fattibilita))}
     </div>
     ${riferimenti(b, scritto)}
     ${b.perche || ispirazione ? chiudibile('perche', 'Perché è stata proposta', aperte, `<p class="sc-testo">${esc(b.perche)}</p>
       ${ispirazione ? `<a class="sc-link" href="${esc(ispirazione)}" target="_blank" rel="noopener">Guarda il video di ${esc(b.ispirazione_account || 'ispirazione')}</a>` : ''}`) : ''}
+    ${cronologia(b, aperte)}
     ${avanti(1, 'Scrivi lo script')}`;
 }
 

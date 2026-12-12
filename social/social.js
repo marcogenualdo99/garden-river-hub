@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=33';
-import * as S from './scheda.js?v=33';
-import * as A from './analisi.js?v=33';
-import * as V from './analisi-viste.js?v=33';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=33';
-import { anteprima, posizioni, profilo } from './anteprime.js?v=33';
+import * as L from './logica.js?v=44';
+import * as S from './scheda.js?v=44';
+import * as A from './analisi.js?v=44';
+import * as V from './analisi-viste.js?v=44';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=44';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=44';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -21,7 +21,7 @@ let campagne = null;       // pubblicita' di Meta, lette dalla funzione cloud
 let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
 let extra = {};            // pubblico, storie e altri profili
 const ui = {
-  vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  giorniAperti: new Set(), nuovaCategoria: '', vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   scelto: null,        // contenuto da piazzare sul calendario
   feed: null,          // contenuto in anteprima nel feed
   altro: false,
@@ -77,22 +77,69 @@ async function prova(fn, ok) {
   try { await fn(); if (ok) toast(ok); return true; }
   catch (e) { console.error(e); toast('Non salvato: ' + (e.code || e.message), true); return false; }
 }
-const salva = (id, campi, ok) => prova(() => dati.salva(id, { ...campi, aggiornato: Date.now(), aggiornatoDa: sessione.nome }), ok);
+// Chi ha fatto cosa: ogni salvataggio aggiunge una riga al registro del contenuto
+// (le ultime 40; due modifiche della stessa persona ravvicinate si fondono).
+const ETICHETTE_CAMPO = { titolo: 'il titolo', nota: "l'idea", fattibilita: 'quando girarlo', scene: 'lo script', didascalia: 'la didascalia',
+  copertinaTesto: 'il testo in copertina', testi: 'i testi', piattaforme: 'le piattaforme', programmati: 'la programmazione', riferimenti: 'i link di riferimento',
+  ingredienti: 'gli ingredienti', video: 'il video', ora: "l'ora", formato: 'il formato', tipo: 'il tipo', invito: "l'invito", copione: 'il copione' };
+function descriviModifica(campi) {
+  const voci = [], altri = [];
+  Object.keys(campi).forEach(k => {
+    if (['aggiornato', 'aggiornatoDa', 'registro', 'creato', 'creatoDa'].includes(k)) return;
+    if (k === 'stato') voci.push('stato: ' + L.nomeStato(campi.stato));
+    else if (k === 'data') voci.push(campi.data ? 'data: ' + L.dataLunga(campi.data) : 'data tolta');
+    else if (k === 'pilastro') voci.push('categoria: ' + (campi.pilastro || 'nessuna'));
+    else if (k === 'esito') voci.push(campi.esito === 'scartata' ? 'scartato dalle proposte' : campi.esito === 'tenuta' ? 'preso nei suoi contenuti' : 'ripristinato');
+    else if (ETICHETTE_CAMPO[k]) altri.push(ETICHETTE_CAMPO[k]);
+  });
+  if (altri.length) voci.push('modificato ' + altri.join(', '));
+  return voci.join(' · ');
+}
+function conRegistro(c, campi) {
+  const cosa = descriviModifica(campi);
+  if (!cosa || !sessione) return {};
+  const ora = Date.now(), chi = sessione.nome;
+  const registro = [...(c?.registro || [])];
+  const ultima = registro[registro.length - 1];
+  if (ultima && ultima.chi === chi && ora - ultima.quando < 10 * 60000) {
+    registro[registro.length - 1] = { chi, quando: ora, cosa: [...new Set([...ultima.cosa.split(' · '), ...cosa.split(' · ')])].join(' · ') };
+  } else registro.push({ chi, quando: ora, cosa });
+  return { registro: registro.slice(-40) };
+}
+// Per i contenuti nuovi: chi li ha creati.
+const nascita = () => ({ creatoDa: sessione.nome, registro: [{ chi: sessione.nome, quando: Date.now(), cosa: 'creato' }] });
+const salva = (id, campi, ok) => prova(() => dati.salva(id, { ...campi, ...conRegistro(trova(id), campi), aggiornato: Date.now(), aggiornatoDa: sessione.nome }), ok);
 
 // ── Pezzi comuni ───────────────────────────────────────────────────────────
 const badge = stato => `<span class="sc-badge st-${esc(stato)}">${esc(L.nomeStato(stato))}</span>`;
 const titoloDi = c => c.titolo || 'Senza titolo';
 const vuoto = testo => `<div class="sc-vuoto">${testo}</div>`;
+const GLIFI = {
+  instagram: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5.5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>',
+  facebook: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M14 8.5V7c0-.6.4-1 1-1h2V2.5h-2.8C11.6 2.5 10 4.1 10 6.7v1.8H7.5V12H10v9.5h4V12h2.7l.5-3.5H14z"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M16.5 2h-3.2v12.3a2.6 2.6 0 1 1-2.6-2.6c.3 0 .6 0 .8.1V8.5a5.9 5.9 0 1 0 5 5.8V8.6a7.4 7.4 0 0 0 4.2 1.3V6.700a4.300 4.300 0 0 1-4.200-4.700z"/></svg>',
+};
+// Icona piena: programmato (o uscito) su quella piattaforma. Vuota: scelta ma non ancora programmata.
+function piattaformeCal(c) {
+  return `<span class="sc-pfi">${L.piattaformeDi(c).map(p => {
+    const fatto = c.stato === 'pubblicato' || !!(c.programmati || {})[p];
+    return `<i class="pf-${p} ${fatto ? 'on' : 'off'}" title="${esc(L.PIATTAFORME[p].nome)}: ${c.stato === 'pubblicato' ? 'pubblicato' : fatto ? 'programmato' : 'non ancora programmato'}">${GLIFI[p]}</i>`;
+  }).join('')}</span>`;
+}
 const sigle = c => `<span class="sc-sigle">${L.piattaformeDi(c).map(p => `<i class="pf-${p}">${L.PIATTAFORME[p].sigla}</i>`).join('')}</span>`;
 
 function riga(c) {
-  const sotto = L.cosaManca(c) || c.pilastro || '';
-  return `<button class="sc-riga" data-act="apri" data-id="${esc(c.id)}">
-    <span class="sc-riga-data">${c.data ? esc(L.dataBreve(c.data)) : 'senza data'}</span>
-    <span class="sc-riga-testo"><strong>${esc(titoloDi(c))}</strong><small>${esc(sotto)}</small></span>
-    ${L.proposta(c) ? `<span class="sc-consigliata">${c.origine === 'piano' ? 'Dal piano' : 'Dalla banca'}</span>` : ''}
-    ${badge(c.stato)}
-  </button>`;
+  const sotto = L.cosaManca(c) || L.categoriaDi(c);
+  const scelta = ui.scelto === c.id;
+  return `<div class="sc-riga-blocco ${scelta ? 'scelto' : ''}" data-drag="${esc(c.id)}">
+    <button class="sc-riga" data-act="apri" data-id="${esc(c.id)}">
+      <span class="sc-riga-data">${c.data ? esc(L.dataBreve(c.data)) : 'senza data'}</span>
+      <span class="sc-riga-testo"><strong>${esc(titoloDi(c))}</strong><small>${esc(sotto)}</small></span>
+      ${L.proposta(c) ? `<span class="sc-consigliata">${c.origine === 'piano' ? 'Dal piano' : 'Dalla banca'}</span>` : ''}
+      ${badge(c.stato)}
+    </button>
+    <button class="sc-link sc-metti" data-act="scegli" data-id="${esc(c.id)}">${scelta ? 'Annulla' : c.data ? 'Cambia giorno' : 'Metti in calendario'}</button>
+  </div>`;
 }
 
 // Barra degli strumenti di ogni vista: a sinistra cosa guardi, a destra come.
@@ -167,7 +214,7 @@ function etichette(c) {
   const quando = c.data ? L.dataLunga(c.data) + (c.ora ? ' · ' + c.ora : '') : '';
   return (quando ? `<span class="quando">${esc(quando)}</span>` : '')
     + (L.piattaformeDi(c).includes('instagram') ? '' : sigle(c))
-    + [c.formato, c.pilastro].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')
+    + [c.formato, L.categoriaDi(c)].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')
     + (c.fattibilita ? `<span class="fatt ${c.fattibilita.startsWith('Ora') ? '' : 'dopo'}">${esc(c.fattibilita)}</span>` : '');
 }
 
@@ -198,7 +245,7 @@ function vistaPiano() {
     ${banca.length ? `<details class="sc-gruppo" data-gruppo="banca" ${ui.banca ? 'open' : ''}><summary>Banca idee per l'estate <span class="sc-quanti">${banca.length}</span></summary>
       ${quando.length > 1 ? `<select class="sc-filtro" id="filtro-banca" data-filtro-banca aria-label="Quando si può girare"><option value="">Tutte</option>${quando.map(q => `<option value="${esc(q)}" ${q === filtro ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select>` : ''}
       ${banca.filter(c => !filtro || c.fattibilita === filtro).map(c => `<details class="sc-card sc-proposta" data-proposta="${esc(c.id)}" ${ui.schede.has(c.id) ? 'open' : ''}>
-        <summary><h3>${esc(titoloDi(c))}</h3><small>${esc([L.piattaformeDi(c).includes('instagram') ? '' : 'TikTok', c.fattibilita, c.pilastro].filter(Boolean).join(' · '))}</small></summary>
+        <summary><h3>${esc(titoloDi(c))}</h3><small>${esc([L.piattaformeDi(c).includes('instagram') ? '' : 'TikTok', c.fattibilita, L.categoriaDi(c)].filter(Boolean).join(' · '))}</small></summary>
         ${fonte(c)}${dettaglio(c)}${azioniProposta(c)}
       </details>`).join('')}
     </details>` : ''}`;
@@ -207,7 +254,7 @@ function vistaPiano() {
 function elenco() {
   const q = ui.cerca.trim().toLowerCase();
   const tutti = contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
-    && (!q || [c.titolo, c.nota, c.didascalia, c.pilastro, ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
+    && (!q || [c.titolo, c.nota, c.didascalia, L.categoriaDi(c), ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
   const aperti = tutti.filter(c => c.esito !== 'scartata');
   const lavorazione = aperti.filter(c => c.stato !== 'idea').sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b)));
   const idee = aperti.filter(c => c.stato === 'idea').sort((a, b) => (b.creato || 0) - (a.creato || 0));
@@ -220,14 +267,23 @@ function elenco() {
 }
 
 function vistaMiei() {
+  const perGiorno = {};
+  miei().forEach(c => { if (c.data) (perGiorno[c.data] ||= []).push(c); });
   const daGirare = L.scenePerLuogo(contenuti).flatMap(g => g.scene).filter(x => !x.s.fatto).length;
   return `<form class="sc-card sc-cattura" id="cattura">
       <input id="cattura-testo" data-bozza-idea value="${esc(ui.nuovaIdea)}" placeholder="Ti è venuta un'idea? Scrivila qui" aria-label="Nuova idea" autocomplete="off">
+      <select id="cattura-categoria" aria-label="Categoria"><option value="">Categoria</option>${L.PILASTRI.map(p => `<option ${p === ui.nuovaCategoria ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <button class="sc-btn" type="submit">Aggiungi</button>
     </form>
     ${barra(daGirare ? `<button class="sc-btn bordo" data-act="giro">Giro adesso · ${daGirare} ${daGirare === 1 ? 'scena' : 'scene'}</button>` : '',
       `<input class="sc-filtro" id="cerca-idee" data-cerca type="search" value="${esc(ui.cerca)}" placeholder="Cerca" aria-label="Cerca tra i contenuti">`)}
-    <div id="elenco">${elenco()}</div>`;
+    <div class="sc-cal-layout">
+      <div class="sc-cal-colonna" id="cal-colonna">${intestazioneMese(perGiorno)}${legenda(perGiorno)}${calendario(perGiorno)}</div>
+      <aside class="sc-vassoio" data-drop-giorno="">
+        <p class="sc-nota">Trascina un contenuto su un giorno del calendario, oppure usa «Metti in calendario». Trascinalo qui sotto per toglierlo dal calendario.</p>
+        <div id="elenco">${elenco()}</div>
+      </aside>
+    </div>`;
 }
 
 function vistaProduzione() {
@@ -261,41 +317,69 @@ function mostraGiro(si) {
   if (si) disegnaGiro();
 }
 
-function vistaCalendario() {
-  const mese = `<button class="sc-btn bordo" data-act="mese-oggi">Oggi</button>`;
-  return barra(`<button class="sc-freccia" data-act="mese" data-d="-1" aria-label="Mese precedente">${ICON('BACK', 16)}</button>
-    <strong class="sc-mese">${esc(ui.mese.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}</strong>
-    <button class="sc-freccia sc-avanti" data-act="mese" data-d="1" aria-label="Mese successivo">${ICON('BACK', 16)}</button>`, mese) + calendario();
+// In che punto è un contenuto, guardandolo dal calendario.
+function fase(c) {
+  if (c.stato === 'pubblicato') return { k: 'pubblicato', nome: 'Pubblicato', icona: 'CHECK' };
+  if (c.stato === 'programmato') return c.data && c.data < oggi()
+    ? { k: 'ritardo', nome: 'Programmato, data passata: controlla se è uscito', icona: 'WARN' }
+    : { k: 'programmato', nome: 'Programmato, non ancora pubblicato', icona: 'CLOCK' };
+  if (c.stato === 'pronto') return { k: 'pronto', nome: 'Realizzato, da programmare', icona: 'NOTE' };
+  return { k: 'lavoro', nome: L.nomeStato(c.stato) + ', ancora da realizzare', icona: '' };
 }
 
-function calendario() {
-  const anno = ui.mese.getFullYear(), mese = ui.mese.getMonth();
-  const libere = miei().filter(c => !c.data && c.stato !== 'pubblicato')
-    .sort((a, b) => L.STATI.findIndex(s => s.id === b.stato) - L.STATI.findIndex(s => s.id === a.stato) || titoloDi(a).localeCompare(titoloDi(b)));
-  const perGiorno = {};
-  miei().forEach(c => { if (c.data) (perGiorno[c.data] ||= []).push(c); });
-  const o = oggi();
+function legenda(perGiorno) {
+  const ritardo = Object.values(perGiorno).flat().some(c => fase(c).k === 'ritardo');
+  const voci = [['pronto', 'Realizzato, da programmare'], ['programmato', 'Programmato'], ['pubblicato', 'Pubblicato'], ['lavoro', 'Ancora da realizzare'], ...(ritardo ? [['ritardo', 'Da controllare']] : [])];
+  return `<div class="sc-legenda">${voci.map(([k, t]) => `<span><i class="ev-${k}"></i>${t}</span>`).join('')}
+    <span class="sc-legenda-pf"><b class="sc-pfi"><i class="pf-instagram on">${GLIFI.instagram}</i></b>programmato su quella piattaforma
+    <b class="sc-pfi"><i class="pf-instagram off">${GLIFI.instagram}</i></b>scelta, non ancora programmata</span></div>`;
+}
 
-  return `<div class="sc-cal-layout">
-    <aside class="sc-card sc-vassoio" data-drop-giorno="">
-      <h3>Senza data (${libere.length})</h3>
-      <p class="sc-nota">Trascina sul giorno, oppure tocca l'idea e poi il giorno.</p>
-      <div class="sc-vassoio-lista">
-      ${libere.map(c => `<button class="sc-chip ${ui.scelto === c.id ? 'scelto' : ''}" draggable="true" data-drag="${esc(c.id)}" data-act="scegli" data-id="${esc(c.id)}">
-          <span>${esc(titoloDi(c))}</span><small>${esc(c.fattibilita || c.pilastro || '')}</small></button>`).join('')}
-      </div>
-    </aside>
-    <div class="sc-card sc-cal">
-      ${ui.scelto ? `<p class="sc-avviso">Tocca un giorno per metterci «${esc(titoloDi(trova(ui.scelto) || {}))}». <button class="sc-link" data-act="apri" data-id="${esc(ui.scelto)}">Apri la scheda</button></p>` : ''}
+function intestazioneMese(perGiorno) {
+  const n = Object.entries(perGiorno).filter(([d]) => d.startsWith(L.isoDi(ui.mese).slice(0, 7))).flatMap(([, v]) => v);
+  const conta = k => n.filter(c => fase(c).k === k).length;
+  const riepilogo = [[conta('programmato'), 'programmati'], [conta('pubblicato'), 'pubblicati'], [conta('pronto'), 'da programmare']].filter(([q]) => q)
+    .map(([q, t]) => `${q} ${t}`).join(' · ');
+  return barra(`<button class="sc-freccia" data-act="mese" data-d="-1" aria-label="Mese precedente">${ICON('BACK', 16)}</button>
+    <strong class="sc-mese">${esc(ui.mese.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}</strong>
+    <button class="sc-freccia sc-avanti" data-act="mese" data-d="1" aria-label="Mese successivo">${ICON('BACK', 16)}</button>
+    ${riepilogo ? `<span class="sc-mese-riepilogo">${riepilogo}</span>` : ''}`,
+    `<button class="sc-btn bordo" data-act="mese-oggi">Oggi</button>`);
+}
+
+const MAX_PER_GIORNO = 3;
+
+function eventoCal(c) {
+  const f = fase(c);
+  return `<button class="sc-evento ev-${f.k}" data-drag="${esc(c.id)}" data-act="apri" data-id="${esc(c.id)}" title="${esc(titoloDi(c))} · ${esc(f.nome)}">
+    <span class="sc-ev-titolo">${f.icona ? ICON(f.icona, 11) : ''}${c.ora && f.k !== 'pubblicato' ? `<em>${esc(c.ora)}</em>` : ''}${esc(titoloDi(c))}</span>
+    ${piattaformeCal(c)}
+  </button>`;
+}
+
+function calendario(perGiorno) {
+  const anno = ui.mese.getFullYear(), mese = ui.mese.getMonth();
+  const o = oggi();
+  const giorni = L.giorniDelMese(anno, mese);
+  return `<div class="sc-card sc-cal">
+      ${ui.scelto ? `<p class="sc-avviso">Tocca un giorno per metterci «${esc(titoloDi(trova(ui.scelto) || {}))}». <button class="sc-link" data-act="scegli" data-id="${esc(ui.scelto)}">Annulla</button></p>` : ''}
       <div class="sc-griglia-cal">
         ${['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map(g => `<div class="sc-cal-nome">${g}</div>`).join('')}
-        ${L.giorniDelMese(anno, mese).map(g => `<div class="sc-giorno ${g.nelMese ? '' : 'fuori'} ${g.iso === o ? 'oggi' : ''}" data-act="giorno" data-giorno="${g.iso}" data-drop-giorno="${g.iso}">
-            <span class="sc-giorno-n"><span class="sc-giorno-nome">${esc(L.dataBreve(g.iso))}</span><span class="sc-giorno-num">${Number(g.iso.slice(8))}</span></span>
-            ${(perGiorno[g.iso] || []).map(c => `<button class="sc-evento st-${esc(c.stato)}" draggable="true" data-drag="${esc(c.id)}" data-act="apri" data-id="${esc(c.id)}"><span>${esc(titoloDi(c))}</span>${c.stato === 'pubblicato' ? '' : sigle(c)}</button>`).join('')}
-          </div>`).join('')}
+        ${giorni.map((g, i) => {
+          const lista = (perGiorno[g.iso] || []).slice().sort((a, b) => (a.ora || '99').localeCompare(b.ora || '99') || titoloDi(a).localeCompare(titoloDi(b)));
+          const aperto = ui.giorniAperti.has(g.iso);
+          const visibili = aperto ? lista : lista.slice(0, MAX_PER_GIORNO);
+          const resto = lista.length - visibili.length;
+          return `<div class="sc-giorno ${g.nelMese ? '' : 'fuori'} ${g.iso === o ? 'oggi' : ''} ${g.iso < o ? 'passato' : ''} ${i % 7 > 4 ? 'festivo' : ''} ${lista.length ? 'pieno' : ''}" data-act="giorno" data-giorno="${g.iso}" data-drop-giorno="${g.iso}">
+            <span class="sc-giorno-n"><span class="sc-giorno-nome">${esc(L.dataBreve(g.iso))}</span><span class="sc-giorno-num">${Number(g.iso.slice(8))}</span>
+              ${lista.length > 1 ? `<span class="sc-giorno-conta">${lista.length}</span>` : ''}
+              <button class="sc-giorno-piu" data-act="giorno" data-giorno="${g.iso}" aria-label="Nuovo contenuto il ${esc(L.dataBreve(g.iso))}">+</button></span>
+            ${visibili.map(eventoCal).join('')}
+            ${resto > 0 ? `<button class="sc-altri" data-act="giorno-apri" data-giorno="${g.iso}">+${resto} altri</button>` : (aperto && lista.length > MAX_PER_GIORNO ? `<button class="sc-altri" data-act="giorno-apri" data-giorno="${g.iso}">Mostra meno</button>` : '')}
+          </div>`;
+        }).join('')}
       </div>
-    </div>
-  </div>`;
+    </div>`;
 }
 
 // ── FEED E ANTEPRIME ───────────────────────────────────────────────────────
@@ -464,7 +548,7 @@ function ideeRealizzate(med) {
       const i = L.indici(video);
       const r = [i.salvataggi / med.salvataggi, i.condivisioni / med.condivisioni].filter(Number.isFinite);
       const bene = r.length && r.reduce((a, b) => a + b, 0) / r.length >= 1;
-      return `<div class="sc-partenza">${voce(video, esc([video.data && L.dataBreve(video.data), idea.pilastro].filter(Boolean).join(' · ')))}
+      return `<div class="sc-partenza">${voce(video, esc([video.data && L.dataBreve(video.data), L.categoriaDi(idea)].filter(Boolean).join(' · ')))}
         <span class="sc-risultato-azione"><span class="sc-esito ${bene ? 'su' : ''}">${bene ? 'Da ripetere' : 'Sotto la media'}</span></span></div>`;
     }).join('')}
   </section>`;
@@ -717,8 +801,7 @@ function vistaCampagne() {
 
 // ── Disegno ────────────────────────────────────────────────────────────────
 const VISTE = {
-  produzione: ['Produzione', vistaProduzione],
-  calendario: ['Calendario', vistaCalendario],
+  produzione: ['Produzione e calendario', vistaProduzione],
   feed:       ['Feed', vistaFeed],
   risultati:  ['Risultati', vistaRisultati],
   campagne:   ['Campagne', vistaCampagne],
@@ -742,11 +825,13 @@ function disegna() {
 // ── Scheda contenuto ───────────────────────────────────────────────────────
 const NUOVO = () => ({ titolo: '', stato: 'idea', data: '', ora: '20:00', formato: 'Reel', pilastro: '', fattibilita: '', chi: '', didascalia: '', copertinaTesto: '', video: '', nota: '', copione: '', invito: '', scene: [], metriche: {}, piattaforme: ['instagram'], tipo: 'reel', testi: {}, programmati: {} });
 
-function apriScheda(id) {
+function apriScheda(id, preset) {
   const c = id ? trova(id) : null;
   if (id && !c) return;
-  const bozza = { ...NUOVO(), ...structuredClone(c || {}) };
+  const bozza = { ...NUOVO(), ...structuredClone(c || {}), ...(!c && preset ? preset : {}) };
   delete bozza.id;
+  // Lo script parte sempre con la prima scena pronta da scrivere (nella base, così da sola non conta come modifica).
+  if (!(bozza.scene || []).length) bozza.scene = [{ sid: L.nuovoSid(), tempo: '0-3 s', vede: '', dice: '', scritta: '', luogo: '', fatto: false }];
   scheda = { id: id || null, bozza, base: structuredClone(bozza), aperte: new Set(), passo: S.passoDi(bozza), canale: null, posizione: null, copertina: copertine.get(id) || '', timer: null };
   statoSalvataggio(id ? '' : 'Scrivi il titolo: poi si salva da solo');
   disegnaScheda();
@@ -801,10 +886,10 @@ async function salvaOra() {
   Object.assign(s.base, structuredClone(campi));
   try {
     if (nuovo) {
-      await dati.crea({ ...structuredClone(b), ...firma, origine: 'manuale', creato: Date.now() }, s.id);
+      await dati.crea({ ...nascita(), ...structuredClone(b), ...firma, origine: 'manuale', creato: Date.now() }, s.id);
       if (s.copertina) await dati.copertina(s.id, s.copertina);
       s.bozza.origine = s.base.origine = 'manuale';
-    } else await dati.salva(s.id, { ...campi, ...firma });
+    } else await dati.salva(s.id, { ...campi, ...conRegistro(trova(s.id), campi), ...firma });
     if (scheda === s) statoSalvataggio('Salvato');
   } catch (e) {
     console.error(e);
@@ -853,9 +938,19 @@ function anteprimaScheda() {
     ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
     ${posizione === 'schermo' || posizione === 'storia' ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
     <div class="sc-ante-vista">${vista}</div>
-    ${scheda.zone && (posizione === 'schermo' || posizione === 'storia') ? '<p class="sc-nota">Nelle zone evidenziate i comandi dell\'app coprono il video: lì non mettere scritte o volti.</p>' : ''}
+    ${posizione === 'schermo' || posizione === 'storia' ? `<p class="sc-nota sc-nota-zone" ${scheda.zone ? '' : 'hidden'}>Nelle zone evidenziate i comandi dell'app coprono il video: lì non mettere scritte o volti.</p>` : ''}
     ${lista.map(x => `<div class="sc-controllo no">${ICON('WARN', 16)}<span>${esc(x.testo)}</span></div>`).join('')}
     <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>`;
+}
+
+// Le zone coperte si accendono sul posto: ridisegnare l'anteprima fa ripartire il video.
+function commutaZone(si) {
+  document.querySelectorAll('.tel .pieno').forEach(p => {
+    p.querySelectorAll(':scope > .zona').forEach(z => z.remove());
+    if (si) p.insertAdjacentHTML('beforeend', ZONE_HTML);
+  });
+  document.querySelectorAll('[data-act="zone"], [data-act="ante-zone"]').forEach(b => b.setAttribute('aria-checked', String(!!si)));
+  document.querySelectorAll('.sc-nota-zone').forEach(n => { n.hidden = !si; });
 }
 
 let timerAnteprima = null;
@@ -868,7 +963,7 @@ function tenendoIlVideo(disegno) {
   if (!v || !stato || v.src !== stato.src) return;
   v.muted = stato.muto; v.volume = stato.volume;
   if (stato.fermo) v.removeAttribute('autoplay');   // altrimenti riparte da solo
-  v.addEventListener('loadedmetadata', () => { v.currentTime = stato.t; }, { once: true });
+  v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(stato.t, 0.01); }, { once: true });   // anche da fermo mostra il fotogramma
 }
 
 function aggiornaAnteprima(attesa = 0) {
@@ -991,7 +1086,7 @@ async function rifai(id) {
     piattaforme: L.piattaformeDi(c), tipo: L.tipoDi(c), testi: { ...(c.testi || {}) },
     nota: L.urlSicuro(c.permalink) ? 'Originale: ' + c.permalink : '',
     ingredienti: A.ingredientiDi(c), riferimenti: [...(c.riferimenti || [])],
-    origine: 'rifatto', creato: Date.now(),
+    origine: 'rifatto', creato: Date.now(), ...nascita(), aggiornato: Date.now(), aggiornatoDa: sessione.nome,
   };
   await prova(() => dati.crea(copia), 'Aggiunto alle idee');
 }
@@ -1068,7 +1163,7 @@ const AZIONI = {
   },
   'ante-canale': el => { scheda.canale = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
   'ante-posizione': el => { scheda.posizione = el.dataset.v; ui.altro = false; aggiornaAnteprima(); },
-  'ante-zone': () => { scheda.zone = !scheda.zone; aggiornaAnteprima(); },
+  'ante-zone': () => { scheda.zone = !scheda.zone; commutaZone(scheda.zone); },
   passo: el => { scheda.passo = Number(el.dataset.v); disegnaScheda(); $('scheda-corpo').scrollTop = 0; },
   indietro: el => cambiaFase(el.dataset.v),
   gira: el => {
@@ -1103,7 +1198,7 @@ const AZIONI = {
     const id = nuovoId();
     const titolo = 'Nuovo video' + (r.campi.pilastro ? ' · ' + r.campi.pilastro : '');
     const nota = 'Dalla ricetta:\n' + r.voci.map(v => `${v.nome}: ${v.valore} (${v.perche})`).join('\n');
-    const ok = await prova(() => dati.crea({ ...NUOVO(), ...r.campi, titolo, nota, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome }, id), 'Aggiunto ai tuoi contenuti');
+    const ok = await prova(() => dati.crea({ ...NUOVO(), ...r.campi, titolo, nota, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome, ...nascita() }, id), 'Aggiunto ai tuoi contenuti');
     if (!ok) return;
     ui.parte = 'miei'; disegna();
     if (trova(id)) apriScheda(id);
@@ -1118,14 +1213,15 @@ const AZIONI = {
   },
   canale: el => { ui.canale = el.dataset.v; ui.altro = false; },
   posizione: el => { ui.posizione = el.dataset.v; ui.altro = false; },
-  zone: () => { ui.zone = !ui.zone; },
+  zone: () => { ui.zone = !ui.zone; commutaZone(ui.zone); },
   pulito: () => { ui.pulito = !ui.pulito; },
   bio: () => { ui.bio = !ui.bio; },
   altro: () => { ui.altro = !ui.altro; },
   mese: el => { ui.mese = new Date(ui.mese.getFullYear(), ui.mese.getMonth() + Number(el.dataset.d), 1); },
-  scegli: el => { ui.scelto = ui.scelto === el.dataset.id ? null : el.dataset.id; },
+  'giorno-apri': el => { const d = el.dataset.giorno; ui.giorniAperti.has(d) ? ui.giorniAperti.delete(d) : ui.giorniAperti.add(d); },
+  scegli: el => { ui.scelto = ui.scelto === el.dataset.id ? null : el.dataset.id; if (ui.scelto) setTimeout(() => $('cal-colonna')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); },
   giorno: el => {
-    if (!ui.scelto) return;
+    if (!ui.scelto) { apriScheda(null, { data: el.dataset.giorno }); return; }
     const id = ui.scelto; ui.scelto = null;
     salva(id, { data: el.dataset.giorno }, 'Messo in calendario');
   },
@@ -1154,7 +1250,7 @@ const AZIONI = {
   'aggiungi-scena': () => { scheda.bozza.scene = [...(scheda.bozza.scene || []), { sid: L.nuovoSid(), tempo: '', vede: '', dice: '', scritta: '', luogo: '', fatto: false }]; ridisegnaScheda(); programmaSalvataggio(); },
   'aggiungi-riferimento': aggiungiRiferimento,
   'togli-riferimento': el => { scheda.bozza.riferimenti = scheda.bozza.riferimenti.filter((_, i) => i !== Number(el.dataset.i)); ridisegnaScheda(); programmaSalvataggio(); },
-  'togli-scena': el => { scheda.bozza.scene.splice(Number(el.dataset.i), 1); ridisegnaScheda(); programmaSalvataggio(); },
+  'togli-scena': el => { scheda.bozza.scene.splice(Number(el.dataset.i), 1); if (!scheda.bozza.scene.length) scheda.bozza.scene.push({ sid: L.nuovoSid(), tempo: '0-3 s', vede: '', dice: '', scritta: '', luogo: '', fatto: false }); ridisegnaScheda(); programmaSalvataggio(); },
   'elimina-scheda': async () => {
     if (!confirm('Eliminare definitivamente questo contenuto?')) return;
     const id = scheda.id;
@@ -1165,7 +1261,7 @@ const AZIONI = {
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
-const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno', 'canale', 'posizione', 'zone', 'pulito', 'bio', 'mese-oggi']);
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno-apri', 'giorno', 'canale', 'posizione', 'pulito', 'bio', 'mese-oggi']);
 
 document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
@@ -1218,7 +1314,7 @@ document.addEventListener('submit', async e => {
   const titolo = ui.nuovaIdea.trim();
   if (!titolo) return $('cattura-testo').focus();
   ui.nuovaIdea = ''; ui.cerca = '';
-  const ok = await prova(() => dati.crea({ ...NUOVO(), titolo, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome }), 'Idea aggiunta');
+  const ok = await prova(() => dati.crea({ ...NUOVO(), titolo, pilastro: ui.nuovaCategoria, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome, ...nascita() }), 'Idea aggiunta');
   if (!ok) ui.nuovaIdea = titolo;
   disegna();
   $('cattura-testo')?.focus();
@@ -1231,6 +1327,7 @@ document.addEventListener('change', async e => {
     t.value = '';
     return caricaUscita(file);
   }
+  if (t.id === 'cattura-categoria') ui.nuovaCategoria = t.value;
   if (t.dataset.filtroBanca !== undefined) { ui.quandoBanca = t.value; disegna(); }
   // Ingredienti: nella scheda entrano nella bozza, dall'elenco si salvano subito.
   if (t.dataset.ingrediente) {
@@ -1286,24 +1383,78 @@ document.addEventListener('toggle', e => {
   if (d.dataset?.proposta) ui.schede[d.open ? 'add' : 'delete'](d.dataset.proposta);
 }, true);
 
-// Trascinamento (computer): su un giorno del calendario o su un altro post del feed.
+// Trascinamento col mouse (non l'HTML5 drag-and-drop, che sui bottoni è inaffidabile
+// e non scorre la pagina): si trascina un contenuto su un giorno del calendario o
+// su un altro post del feed. Sul telefono si usa «Metti in calendario».
 const BERSAGLI = '[data-drop-giorno],[data-drop-scambia]';
-document.addEventListener('dragstart', e => {
-  const el = e.target.closest?.('[data-drag]');
-  if (el) e.dataTransfer.setData('text/plain', el.dataset.drag);
-});
-document.addEventListener('dragover', e => { if (e.target.closest?.(BERSAGLI)) e.preventDefault(); });
-document.addEventListener('drop', e => {
-  const el = e.target.closest?.(BERSAGLI);
-  if (!el) return;
-  e.preventDefault();
-  const c = trova(e.dataTransfer.getData('text/plain'));
-  if (!c) return;
+let trasc = null;
+
+function rilascia(c, el) {
   ui.scelto = null;
   const d = el.dataset;
   if (d.dropGiorno !== undefined && d.dropGiorno !== c.data) salva(c.id, { data: d.dropGiorno }, d.dropGiorno ? 'Spostato' : 'Tolto dal calendario');
   else if (d.dropScambia) scambia(c.id, d.dropScambia);
+}
+
+function bersaglioSotto() {
+  if (!trasc) return null;
+  return document.elementFromPoint(trasc.x, trasc.y)?.closest?.(BERSAGLI) || null;
+}
+
+function aggiornaTrascinamento() {
+  if (!trasc || !trasc.attivo) return;
+  const margine = 90, v = Math.min(26, Math.max(0, margine - Math.min(trasc.y, innerHeight - trasc.y)) / 3);
+  if (v) scrollBy(0, trasc.y < innerHeight / 2 ? -v : v);
+  const b = bersaglioSotto();
+  if (b !== trasc.sopra) { trasc.sopra?.classList.remove('sopra'); trasc.sopra = b; b?.classList.add('sopra'); }
+  trasc.ombra.style.transform = `translate(${trasc.x + 12}px, ${trasc.y + 12}px)`;
+  trasc.raf = requestAnimationFrame(aggiornaTrascinamento);
+}
+
+function finisciTrascinamento(rilascio) {
+  if (!trasc) return;
+  const t = trasc; trasc = null;
+  cancelAnimationFrame(t.raf);
+  t.sopra?.classList.remove('sopra');
+  document.querySelectorAll('.sopra').forEach(el => el.classList.remove('sopra'));
+  t.ombra?.remove();
+  document.body.classList.remove('sc-trascina');
+  if (!t.attivo) return;
+  // Il rilascio non deve contare come un tocco sul contenuto.
+  const ferma = e => { e.stopPropagation(); e.preventDefault(); };
+  window.addEventListener('click', ferma, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', ferma, true), 0);
+  const c = trova(t.id);
+  if (rilascio && c && t.sopra) rilascia(c, t.sopra);
+}
+
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' || e.button !== 0) return;
+  const el = e.target.closest?.('[data-drag]');
+  if (!el || e.target.closest('.sc-metti')) return;
+  trasc = { id: el.dataset.drag, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, attivo: false, sopra: null, titolo: el.querySelector('strong, .sc-ev-titolo')?.textContent || 'Contenuto' };
 });
+document.addEventListener('pointermove', e => {
+  if (!trasc) return;
+  trasc.x = e.clientX; trasc.y = e.clientY;
+  if (!trasc.attivo && Math.hypot(trasc.x - trasc.x0, trasc.y - trasc.y0) > 6) {
+    trasc.attivo = true;
+    getSelection()?.removeAllRanges();
+    document.body.classList.add('sc-trascina');
+    trasc.ombra = document.createElement('div');
+    trasc.ombra.className = 'sc-ombra';
+    trasc.ombra.textContent = trasc.titolo;
+    document.body.appendChild(trasc.ombra);
+    trasc.raf = requestAnimationFrame(aggiornaTrascinamento);
+  }
+  if (trasc.attivo) e.preventDefault();
+});
+document.addEventListener('pointerup', () => finisciTrascinamento(true));
+document.addEventListener('pointercancel', () => finisciTrascinamento(false));
+window.addEventListener('blur', () => finisciTrascinamento(false));
+document.addEventListener('mouseleave', () => finisciTrascinamento(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') finisciTrascinamento(false); });
+document.addEventListener('dragstart', e => { if (e.target.closest?.('[data-drag]')) e.preventDefault(); });
 
 // ── Avvio ──────────────────────────────────────────────────────────────────
 function caricato() {

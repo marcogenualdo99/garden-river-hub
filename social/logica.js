@@ -10,7 +10,11 @@ export const STATI = [
 ];
 export const nomeStato = id => (STATI.find(s => s.id === id) || STATI[0]).nome;
 
-export const PILASTRI = ['Alloggi', 'Momenti in famiglia', 'Persone del Garden River', 'Territorio', 'Prenotazioni e offerte'];
+// Le categorie che usavi su Notion (campo «Tema»).
+export const PILASTRI = ['Festività', 'Promozioni', 'Pet', 'Alloggi', 'Servizi', 'Struttura', 'Food', 'Territorio', 'Animazione'];
+// Nomi vecchi (proposte della routine e contenuti già salvati) → categoria nuova, così i risultati non si spezzano.
+export const CATEGORIE_VECCHIE = { 'Prenotazioni e offerte': 'Promozioni', 'Momenti in famiglia': 'Animazione' };
+export const categoriaDi = c => CATEGORIE_VECCHIE[c.pilastro] || c.pilastro || '';
 export const FATTIBILITA = ['Ora · staff nel villaggio vuoto', "Ora · archivio dell'estate", 'Ora · sul territorio', "All'apertura", 'In piena estate'];
 
 // Piattaforme e formati. I limiti di testo e i tagli sono indicativi: ogni app li
@@ -340,12 +344,13 @@ export function numeriDi(c, canale) {
 const SERIE = [
   ['Alloggi', /\bep\.\s*\d+\s*\|\s*(?!.*marche)|casa mobile|villino|super titania|riviera|lavori in corso|alloggi/],
   ['Territorio', /dove andare nelle marche|loreto|ancona|ascoli|campofilone|acquaviva|borgo|colline delle marche/],
-  ['Prenotazioni e offerte', /prenot|promo|offert|€|preventivo|last minute/],
+  ['Promozioni', /prenot|promo|offert|€|preventivo|last minute/],
   ['Persone del Garden River', /domand|abbiamo chiesto|abbiamo fatto qualche domanda|microfono|parole più belle|il nostro staff/],
-  ['Momenti in famiglia', /bambin|famigli|piccol|piscina|animazione|compleanno|spiaggia|cane/],
+  ['Pet', /\bcan[ei]\b|cuccioli|\bpet\b|quattro zampe/],
+  ['Animazione', /bambin|famigli|piccol|piscina|animazione|compleanno|spiaggia/],
 ];
 export function serieDi(c) {
-  if (c.pilastro) return c.pilastro;
+  if (c.pilastro) return CATEGORIE_VECCHIE[c.pilastro] || c.pilastro;
   const t = `${c.titolo || ''} ${c.didascalia || ''}`.toLowerCase();
   return (SERIE.find(([, re]) => re.test(t)) || ['Altro'])[0];
 }

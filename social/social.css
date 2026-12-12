@@ -74,21 +74,13 @@
 .sc-riga-testo small { display: block; font-size: 12px; color: var(--gray-500); }
 /* Piano */
 .sc-cal-layout { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
-.sc-vassoio { flex: 1 1 210px; }
-.sc-vassoio-lista { max-height: 560px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.sc-chip { display: block; width: 100%; flex-shrink: 0; text-align: left; background: var(--white); border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 9px 11px; font-family: var(--font); font-size: 13px; font-weight: 700; color: var(--gray-900); cursor: pointer; line-height: 1.35; overflow-wrap: anywhere; }
-.sc-chip small { display: block; font-weight: 500; font-size: 11px; color: var(--gray-500); margin-top: 3px; }
-.sc-chip.scelto { border-color: var(--orange); background: var(--orange-bg); }
+.sc-vassoio { flex: 1 1 320px; min-width: 0; }
+.sc-cal-colonna { flex: 2 1 460px; min-width: 0; }
+.sc-riga-blocco { margin-bottom: 8px; cursor: grab; }
+.sc-riga-blocco .sc-riga { margin-bottom: 0; }
+.sc-riga-blocco.scelto .sc-riga { border-color: var(--orange); background: var(--orange-bg); }
+.sc-metti { display: block; margin: 3px 4px 0 auto; font-size: 12px; }
 .sc-cal { flex: 999 1 560px; min-width: 0; }
-.sc-griglia-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
-.sc-cal-nome { font-size: 12px; font-weight: 800; color: var(--gray-500); }
-.sc-giorno { min-height: 94px; background: var(--green-50); border: 1.5px solid transparent; border-radius: 10px; padding: 5px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
-.sc-giorno.fuori { opacity: .45; }
-.sc-giorno.oggi { border-color: var(--orange); }
-.sc-giorno-n { font-size: 12px; font-weight: 800; }
-.sc-giorno-nome { display: none; text-transform: capitalize; }
-.sc-evento { flex-shrink: 0; border: none; border-radius: 6px; padding: 4px 5px; font-family: var(--font); font-size: 11px; font-weight: 700; text-align: left; line-height: 1.25; cursor: pointer; }
-.sc-evento > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none; }
 .sc-completo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .sc-scena { display: flex; gap: 14px; width: 100%; padding: 14px 0; background: none; border: none; border-top: 1px solid var(--gray-100); text-align: left; font-family: var(--font); font-size: 15px; line-height: 1.4; color: var(--gray-900); cursor: pointer; }
 .sc-scena > i { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; border: 2px solid var(--green-700); color: var(--white); }
@@ -182,9 +174,6 @@ body.sc-bloccato { overflow: hidden; }
 
 /* Piattaforme */
 .sc-sigle { display: inline-flex; gap: 3px; flex-shrink: 0; }
-.sc-chip .sc-sigle { margin-top: 5px; display: flex; }
-.sc-evento .sc-sigle { margin-top: 3px; display: flex; }
-.sc-evento > .sc-sigle { -webkit-line-clamp: none; }
 .sc-sigle i { font-style: normal; font-size: 9px; font-weight: 800; line-height: 1; padding: 3px 4px; border-radius: 4px; color: var(--white); }
 .sc-check-testa .sc-sigle { margin-left: auto; }
 .pf-instagram { background: #A8327A; }
@@ -298,9 +287,8 @@ details.sc-proposta[open] > summary { margin-bottom: 12px; }
 /* Telefono: il calendario diventa un elenco di giorni */
 @media (max-width: 700px) {
   .sc-cal-layout { flex-direction: column; align-items: stretch; }
-  .sc-cal, .sc-vassoio { flex: none; width: 100%; }
-  .sc-vassoio-lista { max-height: 190px; }
-  .sc-griglia-cal { grid-template-columns: 1fr; }
+  .sc-cal, .sc-vassoio, .sc-cal-colonna { flex: none; width: 100%; }
+    .sc-griglia-cal { grid-template-columns: 1fr; }
   .sc-cal-nome, .sc-giorno.fuori { display: none; }
   .sc-giorno { min-height: 44px; }
   .sc-giorno-nome { display: inline; }
@@ -463,9 +451,6 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-analisi-blocco { margin-bottom: 16px; }
 .sc-analisi-blocco h3 { margin-bottom: 8px; }
 .sc-verdetto { margin: 0 0 8px; font-size: 15px; line-height: 1.45; }
-.sc-legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #5F6B67; margin-bottom: 6px; }
-.sc-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--green-600); }
-.sc-legenda i.due, .sc-barretta i.due { background: var(--orange, #F28C28); }
 .sc-gruppo-riga { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--gray-100); font-size: 14px; }
 .sc-gruppo-riga > span small { display: block; font-size: 12px; color: #5F6B67; }
 .sc-gruppo-riga.primo > span { font-weight: 800; }
@@ -546,3 +531,86 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-riferimento a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-riferimento-nuovo { display: flex; gap: 8px; margin: 8px 0; }
 .sc-riferimento-nuovo input { flex: 1; min-width: 0; }
+
+/* ── Calendario ──────────────────────────────────────────────────────────── */
+.sc-mese { font-size: 18px; text-transform: capitalize; }
+.sc-mese-riepilogo { font-size: 12px; color: var(--gray-500); margin-left: 6px; }
+.sc-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--gray-700); margin: 0 0 10px; align-items: center; }
+.sc-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.sc-legenda > span > i { width: 18px; height: 12px; border-radius: 4px; display: inline-block; }
+.sc-legenda-pf { gap: 5px !important; }
+.sc-legenda-pf b { display: inline-flex; font-weight: 400; margin-left: 6px; }
+.sc-griglia-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; border: 1px solid var(--gray-100); border-radius: 12px; overflow: hidden; background: var(--gray-100); gap: 1px; }
+.sc-cal-nome { font-size: 11px; font-weight: 800; color: var(--gray-500); text-transform: uppercase; letter-spacing: .04em; background: var(--white); padding: 8px 8px 6px; }
+.sc-giorno { position: relative; min-height: 112px; background: var(--white); padding: 6px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; transition: background .12s; min-width: 0; }
+.sc-giorno:hover { background: var(--green-50); }
+.sc-giorno.festivo { background: #FAFBFA; }
+.sc-giorno.festivo:hover { background: var(--green-50); }
+.sc-giorno.fuori { opacity: .4; }
+.sc-giorno.passato:not(.pieno) .sc-giorno-num { color: var(--gray-400, var(--gray-500)); }
+.sc-giorno.sopra { background: var(--green-100); box-shadow: inset 0 0 0 2px var(--green-700); }
+.sc-giorno-n { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; min-height: 22px; }
+.sc-giorno-num { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 4px; }
+.sc-giorno.oggi .sc-giorno-num { background: var(--orange); color: var(--white); }
+.sc-giorno-nome { display: none; text-transform: capitalize; }
+.sc-giorno-conta { font-size: 10px; font-weight: 800; background: var(--gray-100); color: var(--gray-700); border-radius: 8px; padding: 1px 6px; }
+.sc-giorno-piu { margin-left: auto; width: 22px; height: 22px; border-radius: 11px; border: 1px solid var(--gray-300); background: var(--white); color: var(--gray-700); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s; padding: 0; font-family: var(--font); }
+.sc-giorno:hover .sc-giorno-piu, .sc-giorno-piu:focus-visible { opacity: 1; }
+.sc-evento { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; border-radius: 7px; padding: 4px 6px; font-family: var(--font); font-size: 11.5px; font-weight: 700; text-align: left; line-height: 1.25; cursor: grab; min-width: 0; }
+.sc-evento:hover { filter: brightness(.96); }
+.sc-ev-titolo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none; }
+.sc-ev-titolo svg { vertical-align: -1px; margin-right: 4px; }
+.sc-ev-titolo em { font-style: normal; font-weight: 800; opacity: .8; margin-right: 4px; }
+.sc-evento > * { pointer-events: none; }
+.sc-altri { border: none; background: none; font-family: var(--font); font-size: 11.5px; font-weight: 800; color: var(--green-700); text-align: left; padding: 2px 4px; cursor: pointer; }
+.sc-altri:hover { text-decoration: underline; }
+.ev-lavoro { background: var(--gray-100); color: var(--gray-700); border: 1.5px dashed var(--gray-300); }
+.ev-pronto { background: var(--white); color: var(--green-900); border: 1.5px dashed var(--green-700); }
+.ev-programmato { background: var(--green-700); color: var(--white); border: 1.5px solid var(--green-700); }
+.ev-pubblicato { background: var(--gray-100); color: var(--gray-700); border: 1.5px solid var(--gray-300); opacity: .8; }
+.ev-ritardo { background: var(--orange-bg); color: #9A3412; border: 1.5px solid var(--orange); }
+/* icone delle piattaforme: piena = programmato, vuota = scelta ma non ancora programmata */
+.sc-pfi { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.sc-pfi i { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9px; font-style: normal; box-sizing: border-box; }
+.sc-pfi i.on { color: var(--white); box-shadow: 0 0 0 1.5px var(--white); }
+.sc-pfi i.off { background: var(--white) !important; border: 1.5px dashed currentColor; }
+.sc-pfi i.off.pf-instagram { color: #A8327A; }
+.sc-pfi i.off.pf-facebook { color: #1456C8; }
+.sc-pfi i.off.pf-tiktok { color: #111111; }
+.ev-pubblicato .sc-pfi i.on { box-shadow: 0 0 0 1.5px var(--gray-100); }
+@media (max-width: 700px) {
+  .sc-griglia-cal { grid-template-columns: 1fr; border: none; background: none; gap: 6px; }
+  .sc-giorno { min-height: 48px; border: 1px solid var(--gray-100); border-radius: 10px; }
+  .sc-giorno.oggi { border-color: var(--orange); }
+  .sc-giorno-num { display: none; }
+  .sc-giorno-nome { display: inline; }
+  .sc-giorno.oggi .sc-giorno-nome { color: var(--orange); }
+  .sc-giorno-piu { opacity: 1; margin-left: auto; }
+  .sc-evento { font-size: 13px; padding: 8px; }
+}
+
+/* Calendario a tutta larghezza, elenco dei contenuti sotto su più colonne */
+.sc-cal-layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 20px; }
+.sc-cal-colonna, .sc-vassoio { flex: none; width: 100%; }
+.sc-vassoio { border-top: 1px solid var(--gray-100); padding-top: 14px; }
+.sc-vassoio #elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0 14px; align-items: start; }
+.sc-vassoio #elenco > h3, .sc-vassoio #elenco > details, .sc-vassoio #elenco > .sc-vuoto { grid-column: 1 / -1; }
+.sc-giorno { min-height: 128px; }
+
+/* Trascinamento */
+.sc-trascina, .sc-trascina * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.sc-ombra { position: fixed; left: 0; top: 0; z-index: 10000; max-width: 240px; padding: 7px 12px; border-radius: 10px; background: var(--green-700); color: var(--white); font-size: 13px; font-weight: 800; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-drag] { touch-action: manipulation; }
+
+/* Categoria nella cattura, chi realizza e cronologia */
+.sc-cattura select { flex: 0 0 auto; max-width: 150px; min-height: 40px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); background: var(--white); font-family: var(--font); font-size: 14px; padding: 0 8px; color: var(--gray-900); }
+.sc-parte summary small { font-weight: 500; color: var(--gray-500); font-size: 12px; margin-left: 8px; }
+.sc-cronologia { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--gray-700); }
+.sc-cronologia li { padding: 7px 0; border-top: 1px solid var(--gray-100); }
+.sc-cronologia li span { display: inline-block; min-width: 108px; color: var(--gray-500); font-size: 12px; }
+
+/* Mentre si trascina si evidenzia solo il giorno di arrivo: niente effetti al passaggio */
+.sc-trascina .sc-giorno:hover:not(.sopra) { background: var(--white); }
+.sc-trascina .sc-giorno.festivo:hover:not(.sopra) { background: #FAFBFA; }
+.sc-trascina .sc-giorno-piu { opacity: 0 !important; }
+.sc-trascina .sc-evento:hover { filter: none; }
