@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=48';
-import * as S from './scheda.js?v=48';
-import * as A from './analisi.js?v=48';
-import * as V from './analisi-viste.js?v=48';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=48';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=48';
+import * as L from './logica.js?v=49';
+import * as S from './scheda.js?v=49';
+import * as A from './analisi.js?v=49';
+import * as V from './analisi-viste.js?v=49';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=49';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=49';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -987,10 +987,11 @@ function adattaAnteprima() {
   corpo.style.setProperty('--zoom-tel', '1');
   const tel = ante.querySelector('.tel');
   if (!tel || innerWidth <= 800) return;
-  const h3 = ante.querySelector('h3');
-  const altri = h3 ? h3.getBoundingClientRect().height + 8 : 0;
+  const h3 = ante.querySelector('h3'), vista = ante.querySelector('.sc-ante-vista');
   const naturale = tel.getBoundingClientRect().height;
-  const f = Math.max(.6, Math.min(1, (corpo.clientHeight - altri - 16) / naturale));
+  const barra = vista ? Math.max(0, vista.getBoundingClientRect().height - naturale) : 0;   // comandi del video sotto il telefono
+  const altri = (h3 ? h3.getBoundingClientRect().height + 8 : 0) + barra;
+  const f = Math.max(.5, Math.min(1, (corpo.clientHeight - altri - 16) / naturale));
   corpo.style.setProperty('--zoom-tel', f.toFixed(3));
 }
 window.addEventListener('resize', () => { if (scheda) adattaAnteprima(); });
