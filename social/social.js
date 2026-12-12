@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=49';
-import * as S from './scheda.js?v=49';
-import * as A from './analisi.js?v=49';
-import * as V from './analisi-viste.js?v=49';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=49';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=49';
+import * as L from './logica.js?v=52';
+import * as S from './scheda.js?v=52';
+import * as A from './analisi.js?v=52';
+import * as V from './analisi-viste.js?v=52';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=52';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=52';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -837,6 +837,7 @@ function apriScheda(id, preset) {
   disegnaScheda();
   $('scheda-corpo').scrollTop = 0;
   $('scheda').classList.add('aperta');
+  adattaAnteprima();   // prima la scheda era nascosta e non si poteva misurare lo spazio
   document.body.classList.add('sc-bloccato');
   // Il tasto "indietro" del telefono chiude la scheda invece di lasciare la pagina.
   history.pushState({ sopra: true }, '');
@@ -936,14 +937,19 @@ function anteprimaScheda() {
     .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
   const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
   const lista = L.controlli(c, !!scheda.copertina, canale).filter(x => !x.ok && x.testo !== 'Manca la data');
-  return `<h3>Come si vedrà</h3><div class="sc-ante-griglia"><div class="sc-ante-comandi">
-    ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
-    ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
-    ${posizione === 'schermo' || posizione === 'storia' ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
-    ${posizione === 'schermo' || posizione === 'storia' ? `<p class="sc-nota sc-nota-zone" ${scheda.zone ? '' : 'hidden'}>Nelle zone evidenziate i comandi dell'app coprono il video: lì non mettere scritte o volti.</p>` : ''}
+  const zone = posizione === 'schermo' || posizione === 'storia';
+  return `<h3>Come si vedrà</h3>
+    <div class="sc-ante-comandi">
+      <div class="sc-ante-riga">
+        ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
+        ${zone ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
+      </div>
+      ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
+    </div>
+    <div class="sc-ante-vista">${vista}</div>
+    ${zone ? `<p class="sc-nota sc-nota-zone" ${scheda.zone ? '' : 'hidden'}>Nelle zone evidenziate i comandi dell'app coprono il video: lì non mettere scritte o volti.</p>` : ''}
     ${lista.map(x => `<div class="sc-controllo no">${ICON('WARN', 16)}<span>${esc(x.testo)}</span></div>`).join('')}
-    <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p></div>
-    <div class="sc-ante-vista">${vista}</div></div>`;
+    <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>`;
 }
 
 // Le zone coperte si accendono sul posto: ridisegnare l'anteprima fa ripartire il video.
@@ -983,14 +989,14 @@ function aggiornaAnteprima(attesa = 0) {
 // per vederlo (e resta fermo mentre si scorre il modulo). Sul telefono vero resta a misura piena.
 function adattaAnteprima() {
   const corpo = $('scheda-corpo'), ante = $('sc-ante');
-  if (!corpo || !ante) return;
+  if (!corpo || !ante || !corpo.clientHeight) return;   // scheda nascosta: niente da misurare
   corpo.style.setProperty('--zoom-tel', '1');
   const tel = ante.querySelector('.tel');
   if (!tel || innerWidth <= 800) return;
-  const h3 = ante.querySelector('h3'), vista = ante.querySelector('.sc-ante-vista');
+  const h3 = ante.querySelector('h3'), com = ante.querySelector('.sc-ante-comandi'), vista = ante.querySelector('.sc-ante-vista');
   const naturale = tel.getBoundingClientRect().height;
   const barra = vista ? Math.max(0, vista.getBoundingClientRect().height - naturale) : 0;   // comandi del video sotto il telefono
-  const altri = (h3 ? h3.getBoundingClientRect().height + 8 : 0) + barra;
+  const altri = (h3 ? h3.getBoundingClientRect().height + 8 : 0) + (com ? com.getBoundingClientRect().height + 8 : 0) + barra;
   const f = Math.max(.5, Math.min(1, (corpo.clientHeight - altri - 16) / naturale));
   corpo.style.setProperty('--zoom-tel', f.toFixed(3));
 }
@@ -1392,6 +1398,10 @@ document.addEventListener('keydown', e => {
   if (scheda) chiudiScheda();
   else if (ui.giro) AZIONI['chiudi-giro']();
 });
+// Un tocco sullo sfondo scuro chiude la scheda (solo se premere e rilasciare avvengono entrambi fuori, così selezionare il testo non la chiude).
+let premutoFuori = false;
+document.addEventListener('pointerdown', e => { premutoFuori = !!scheda && e.target === $('scheda'); });
+document.addEventListener('pointerup', e => { if (premutoFuori && scheda && e.target === $('scheda')) chiudiScheda(); premutoFuori = false; });
 window.addEventListener('popstate', () => { if (scheda) chiudiScheda(true); else if (ui.giro) mostraGiro(false); });
 // Chiudendo o cambiando app si salva subito quello che è in attesa.
 window.addEventListener('pagehide', () => salvaOra());
