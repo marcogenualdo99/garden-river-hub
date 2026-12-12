@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=44';
-import * as S from './scheda.js?v=44';
-import * as A from './analisi.js?v=44';
-import * as V from './analisi-viste.js?v=44';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=44';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=44';
+import * as L from './logica.js?v=46';
+import * as S from './scheda.js?v=46';
+import * as A from './analisi.js?v=46';
+import * as V from './analisi-viste.js?v=46';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=46';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=46';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -933,14 +933,14 @@ function anteprimaScheda() {
     .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
   const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
   const lista = L.controlli(c, !!scheda.copertina, canale).filter(x => !x.ok && x.testo !== 'Manca la data');
-  return `<h3>Come si vedrà</h3>
+  return `<h3>Come si vedrà</h3><div class="sc-ante-griglia"><div class="sc-ante-comandi">
     ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
     ${segmenti('ante-posizione', posizione, possibili.map(p => [p, p === 'profilo' ? 'Nel profilo' : NOME_POSIZIONE[p]]), 'Dove lo guardi')}
     ${posizione === 'schermo' || posizione === 'storia' ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
-    <div class="sc-ante-vista">${vista}</div>
     ${posizione === 'schermo' || posizione === 'storia' ? `<p class="sc-nota sc-nota-zone" ${scheda.zone ? '' : 'hidden'}>Nelle zone evidenziate i comandi dell'app coprono il video: lì non mettere scritte o volti.</p>` : ''}
     ${lista.map(x => `<div class="sc-controllo no">${ICON('WARN', 16)}<span>${esc(x.testo)}</span></div>`).join('')}
-    <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p>`;
+    <p class="sc-nota">Ricostruzione indicativa: l'app vera può cambiare di poco tagli e posizioni.</p></div>
+    <div class="sc-ante-vista">${vista}</div></div>`;
 }
 
 // Le zone coperte si accendono sul posto: ridisegnare l'anteprima fa ripartire il video.
@@ -972,8 +972,25 @@ function aggiornaAnteprima(attesa = 0) {
     const el = $('sc-ante');
     if (!el || !scheda) return;
     tenendoIlVideo(() => { el.innerHTML = anteprimaScheda(); });
+    adattaAnteprima();
   }, attesa);
 }
+
+// Il telefono dell'anteprima si rimpicciolisce per stare tutto nello schermo, così non serve scorrere
+// per vederlo (e resta fermo mentre si scorre il modulo). Sul telefono vero resta a misura piena.
+function adattaAnteprima() {
+  const corpo = $('scheda-corpo'), ante = $('sc-ante');
+  if (!corpo || !ante) return;
+  corpo.style.setProperty('--zoom-tel', '1');
+  const tel = ante.querySelector('.tel');
+  if (!tel || innerWidth <= 800) return;
+  const h3 = ante.querySelector('h3');
+  const altri = h3 ? h3.getBoundingClientRect().height + 8 : 0;
+  const naturale = tel.getBoundingClientRect().height;
+  const f = Math.max(.6, Math.min(1, (corpo.clientHeight - altri - 16) / naturale));
+  corpo.style.setProperty('--zoom-tel', f.toFixed(3));
+}
+window.addEventListener('resize', () => { if (scheda) adattaAnteprima(); });
 
 function disegnaScheda() {
   const b = scheda.bozza;
@@ -984,6 +1001,7 @@ function disegnaScheda() {
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
+  adattaAnteprima();
 }
 
 // Ridisegna senza perdere il punto: scorrimento, campo attivo e cursore.

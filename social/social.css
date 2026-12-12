@@ -518,7 +518,7 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-migliori small { display: block; font-size: 12px; color: #5F6B67; }
 
 /* Passo "Contenuto": campi a sinistra, come si vedrà a destra */
-.sc-contenuto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 20px; align-items: start; }
+.sc-contenuto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 600px); gap: 24px; align-items: start; }
 #sc-ante h3 { margin-top: 0; }
 #sc-ante .sc-segmenti { margin-bottom: 8px; max-width: 100%; overflow-x: auto; }
 .sc-ante-vista { display: flex; flex-direction: column; align-items: center; margin-bottom: 8px; }
@@ -614,3 +614,14 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-trascina .sc-giorno.festivo:hover:not(.sopra) { background: #FAFBFA; }
 .sc-trascina .sc-giorno-piu { opacity: 0 !important; }
 .sc-trascina .sc-evento:hover { filter: none; }
+
+/* Anteprima nella scheda: ferma mentre si scorre il modulo, e rimpicciolita per stare tutta nello schermo */
+#sc-ante { position: sticky; top: 0; }
+#scheda .tel { max-height: none; zoom: var(--zoom-tel, 1); }
+@media (max-width: 800px) { #sc-ante { position: static; } #scheda .tel { zoom: 1; } }
+
+.sc-ante-griglia { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; }
+.sc-ante-griglia .sc-ante-vista { margin-bottom: 0; order: 2; }
+@media (max-width: 1000px) { .sc-ante-griglia { grid-template-columns: minmax(0, 1fr); } .sc-ante-griglia .sc-ante-vista { order: 0; } }
+@media (max-width: 800px) { .sc-contenuto { grid-template-columns: minmax(0, 1fr); } }
+.sc-foglio:has(.sc-contenuto) { max-width: min(1400px, 96vw); }
