@@ -82,10 +82,10 @@ riferimento a Supermetrics in "STOP E ERRORI". Al loro posto:
   RICERCA REEL DEI PROFILI OSSERVATI contiene i reel andati almeno 3 volte oltre
   la mediana del loro profilo: parti da quelli, scartando i successi dovuti a
   concorsi, avvisi, raccolte fondi, eventi della stagione chiusa o Natale.
-- Account: proponi 3-5 profili nuovi simili (villaggi, glamping, creator di
-  famiglia e delle Marche) e metti nel file hub-social la chiave "account" con
-  l'elenco COMPLETO dei nomi (senza @, massimo 60): quelli di datasets/account
-  più i nuovi.
+- Account: proponi fino a 8 profili nuovi a settimana nei gruppi più scarsi,
+  non riproporre quelli in PROFILI NON LETTI, e metti nel file hub-social la
+  chiave "account" con l'elenco COMPLETO dei nomi (senza @, massimo 100) e la
+  chiave "gruppi" con {"nome": "Gruppo"} per ognuno.
 - Cosa funziona per Marco: usa le mediane e gli ultimi video di hub-riassunto.txt,
   riconoscendo dal titolo quelli nati dalle idee della pagina.
 Se hub-riassunto.txt manca o è vecchio di oltre 7 giorni, prepara il piano dalla
