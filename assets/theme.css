@@ -406,3 +406,10 @@ main { max-width: 750px; margin: 0 auto; padding: 18px 16px 100px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* Su touch i campi restano a 16px: sotto questa soglia Safari iOS ingrandisce la pagina al tocco
+   (lo zoom manuale e' consentito, quindi non c'e' piu' maximum-scale a evitarlo). */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select, textarea { font-size: 16px !important; }
+}
