@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=46';
-import * as S from './scheda.js?v=46';
-import * as A from './analisi.js?v=46';
-import * as V from './analisi-viste.js?v=46';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=46';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=46';
+import * as L from './logica.js?v=48';
+import * as S from './scheda.js?v=48';
+import * as A from './analisi.js?v=48';
+import * as V from './analisi-viste.js?v=48';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=48';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=48';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -854,6 +854,9 @@ function chiudiScheda(daStoria) {
   }
   salvaOra();
   scheda = null;
+  // Il video dell'anteprima deve smettere con la scheda
+  $('scheda').querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+  $('scheda-corpo').innerHTML = '';
   $('scheda').classList.remove('aperta');
   document.body.classList.remove('sc-bloccato');
   if (!daStoria && history.state?.sopra) history.back();
