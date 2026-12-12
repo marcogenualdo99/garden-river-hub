@@ -768,7 +768,7 @@
       <div class="kicker" id="kicker">Benvenuto al Garden River</div>
       <h1 id="titolo">Area ospite</h1>
       <div class="sub" id="sottotitolo"></div>
-      <img class="hero-img" src="img/gardy.png" alt="" aria-hidden="true">
+      <img class="hero-img" src="img/gardy.webp" alt="" aria-hidden="true">
     </div>
   </header>
 
@@ -801,15 +801,15 @@ const AREA_OSPITE_FN_URL = 'https://area-ospite-113994721180.europe-west1.run.ap
 // Foto di default per servizio (file nel repository); l'Hub può sostituirle
 // con una foto caricata (CONTENUTI.foto[id], data URL).
 const SERVIZI = [
-  { id: 'navetta',      icon: 'NAVETTA',      title: 'Navetta',              foto: 'img/navetta.jpg' },
-  { id: 'ristorazione', icon: 'RISTORAZIONE', title: 'Ristorazione',         foto: 'img/ristorazione.jpg' },
-  { id: 'animazione',   icon: 'ANIMAZIONE',   title: 'Animazione',           foto: 'img/animazione.jpg' },
-  { id: 'info',         icon: 'INFO',         title: 'Info utili',           foto: 'img/info.jpg' },
-  { id: 'shop',         icon: 'BAG',         title: 'Shop',                 foto: 'img/home.jpg' },
-  { id: 'soggiorno',    icon: 'BOOK',         title: 'Il mio soggiorno',     foto: 'img/home.jpg' },
-  { id: 'manutenzione', icon: 'WRENCH',      title: 'Segnala un guasto',    foto: 'img/assistenza.jpg' },
+  { id: 'navetta',      icon: 'NAVETTA',      title: 'Navetta',              foto: 'img/navetta.webp' },
+  { id: 'ristorazione', icon: 'RISTORAZIONE', title: 'Ristorazione',         foto: 'img/ristorazione.webp' },
+  { id: 'animazione',   icon: 'ANIMAZIONE',   title: 'Animazione',           foto: 'img/animazione.webp' },
+  { id: 'info',         icon: 'INFO',         title: 'Info utili',           foto: 'img/info.webp' },
+  { id: 'shop',         icon: 'BAG',         title: 'Shop',                 foto: 'img/home.webp' },
+  { id: 'soggiorno',    icon: 'BOOK',         title: 'Il mio soggiorno',     foto: 'img/home.webp' },
+  { id: 'manutenzione', icon: 'WRENCH',      title: 'Segnala un guasto',    foto: 'img/assistenza.webp' },
 ];
-const FOTO_HOME = 'img/home.jpg';
+const FOTO_HOME = 'img/home.webp';
 
 let CFG = null;
 let CONTENUTI = { testi: {}, foto: {}, avvisi: [], avvisi_cfg: {} };
@@ -950,12 +950,12 @@ function fotoServizio(id) {
 // Ogni sezione ha il suo banner: foto PNG ritagliata, sfondo verde/arancione alternato
 // ed elemento grafico diverso (h/r/b = altezza, destra, fondo dell'immagine in px).
 const BANNER = {
-  home:         { img: 'img/banner/home.png',         tema: 'arancio',   deco: 'raggi',  h: 215, r: -62, b: -54, sw: 150 },
-  navetta:      { img: 'img/banner/navetta.png',      tema: 'verde',   deco: 'onde',   h: 172, r: -18, b: -6 },
-  ristorazione: { img: 'img/banner/ristorazione.png', tema: 'arancio', deco: 'piatto', h: 185, r: -18, b: -12 },
-  animazione:   { img: 'img/gardy.png',               tema: 'verde',   deco: 'sole',   h: 235, r: -86, b: -80 },
-  info:         { img: 'img/banner/info.png',         tema: 'arancio', deco: 'stella', h: 205, r: -84, b: -8, sw: 120 },
-  shop:         { img: 'img/banner/shop.png',         tema: 'verde',   deco: 'stella', h: 124, r: 4, b: -6, sw: 150 },
+  home:         { img: 'img/banner/home.webp',         tema: 'arancio',   deco: 'raggi',  h: 215, r: -62, b: -54, sw: 150 },
+  navetta:      { img: 'img/banner/navetta.webp',      tema: 'verde',   deco: 'onde',   h: 172, r: -18, b: -6 },
+  ristorazione: { img: 'img/banner/ristorazione.webp', tema: 'arancio', deco: 'piatto', h: 185, r: -18, b: -12 },
+  animazione:   { img: 'img/gardy.webp',               tema: 'verde',   deco: 'sole',   h: 235, r: -86, b: -80 },
+  info:         { img: 'img/banner/info.webp',         tema: 'arancio', deco: 'stella', h: 205, r: -84, b: -8, sw: 120 },
+  shop:         { img: 'img/banner/shop.webp',         tema: 'verde',   deco: 'stella', h: 124, r: 4, b: -6, sw: 150 },
   manutenzione: { img: 'img/banner/assistenza.svg',   tema: 'arancio', deco: 'bolla',  h: 185, r: -14, b: 4 },
 };
 function impostaBanner(id) {
@@ -1209,7 +1209,7 @@ function renderSera() {
   const gf = a.serata.grafica || '';
   el.innerHTML = `<div class="sera${gf ? ' foto' : ''}"${gf ? ` style="background-image:url('${esc(gf)}')"` : ''} onclick="apriServizio('animazione')">${st}<div class="k"><i></i>${esc(t('Stasera · ore {o}', { o: String(a.serata.ora).replace('.', ':') }))}</div>
     <h3>${esc(a.serata.nome)}</h3>${a.A.luogo_serate ? `<div class="w">${IC.PIN}${esc(a.A.luogo_serate)}</div>` : ''}
-    <span class="btn">${esc(t('Vedi il programma'))} ${GO}</span>${gf ? '' : '<img src="img/gardy.png" alt="">'}</div>`;
+    <span class="btn">${esc(t('Vedi il programma'))} ${GO}</span>${gf ? '' : '<img src="img/gardy.webp" alt="">'}</div>`;
 }
 
 function righeOggi() {
@@ -1484,7 +1484,7 @@ function renderMappa() {
   const iconaPoi = k => (typeof ICONS !== 'undefined' && ICONS[k]) || IC[k] || IC.PIN || '';
   const voci = [...new Map(POI.map(p => [p[1], p])).values()];
   $('#service-content').innerHTML = `<div class="mp-chips" id="mp-chips">${voci.map(([id, n, , , ic]) => `<button type="button" data-n="${esc(n)}" onclick="selPoi('${id}')">${iconaPoi(ic)}<span>${esc(t(n))}</span></button>`).join('')}</div>
-    <div class="mp-wrap" id="mp-wrap"><div class="mp-in" id="mp-in"><img src="img/mappa-villaggio.jpg" alt="${esc(t('Mappa del villaggio'))}" draggable="false">
+    <div class="mp-wrap" id="mp-wrap"><div class="mp-in" id="mp-in"><img src="img/mappa-villaggio.webp" alt="${esc(t('Mappa del villaggio'))}" draggable="false">
       ${POI.map(([id, n, x, y]) => `<button type="button" class="mp-poi" id="poi-${id}" style="left:${x}%;top:${y}%" onclick="selPoi('${id}')" aria-label="${esc(t(n))}"><i></i><b class="mp-tag">${esc(t(n))}</b></button>`).join('')}</div>
     <div class="mp-ctl"><button type="button" onclick="zoomMappa(1.4)" aria-label="+">${IC.PLUS}</button><button type="button" onclick="zoomMappa(1/1.4)" aria-label="-">${IC.MINUS}</button></div>
     <div class="mp-lab" id="mp-lab"></div></div>`;
@@ -2554,7 +2554,7 @@ const rsTile = (cls, ic, ey, titolo, sotto, fn, cta, pill) => `<button type="but
 
 let _menuCarta = null;   // pagine caricate dall'Hub (data URL); [] = usa il menu predefinito
 function rsMenuCorpo(pagine) {
-  const pg = pagine && pagine.length ? pagine : [1, 2, 3, 4].map(n => `img/carta/pagina-${n}.jpg`);
+  const pg = pagine && pagine.length ? pagine : [1, 2, 3, 4].map(n => `img/carta/pagina-${n}.webp`);
   const pdf = pagine && pagine.length ? '' : `<a class="submit" style="display:block;text-align:center;text-decoration:none;line-height:52px;margin-top:6px" href="../ristorazione/menu-alla-carta.pdf" target="_blank" rel="noopener">Apri il menu in PDF</a>`;
   return pg.map((u, i) => `<img src="${esc(u)}" alt="Menu alla carta, pagina ${i + 1}" loading="lazy">`).join('') + pdf;
 }
