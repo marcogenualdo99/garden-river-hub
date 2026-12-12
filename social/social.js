@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=52';
-import * as S from './scheda.js?v=52';
-import * as A from './analisi.js?v=52';
-import * as V from './analisi-viste.js?v=52';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=52';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=52';
+import * as L from './logica.js?v=53';
+import * as S from './scheda.js?v=53';
+import * as A from './analisi.js?v=53';
+import * as V from './analisi-viste.js?v=53';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=53';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=53';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -938,8 +938,7 @@ function anteprimaScheda() {
   const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
   const lista = L.controlli(c, !!scheda.copertina, canale).filter(x => !x.ok && x.testo !== 'Manca la data');
   const zone = posizione === 'schermo' || posizione === 'storia';
-  return `<h3>Come si vedrà</h3>
-    <div class="sc-ante-comandi">
+  return `<div class="sc-ante-comandi" role="group" aria-label="Come si vedrà">
       <div class="sc-ante-riga">
         ${canali.length > 1 ? segmenti('ante-canale', canale, canali.map(p => [p, L.PIATTAFORME[p].nome]), 'Piattaforma') : ''}
         ${zone ? interruttore('ante-zone', !!scheda.zone, 'Zone coperte') : ''}
@@ -993,7 +992,7 @@ function adattaAnteprima() {
   corpo.style.setProperty('--zoom-tel', '1');
   const tel = ante.querySelector('.tel');
   if (!tel || innerWidth <= 800) return;
-  const h3 = ante.querySelector('h3'), com = ante.querySelector('.sc-ante-comandi'), vista = ante.querySelector('.sc-ante-vista');
+  const h3 = null, com = ante.querySelector('.sc-ante-comandi'), vista = ante.querySelector('.sc-ante-vista');
   const naturale = tel.getBoundingClientRect().height;
   const barra = vista ? Math.max(0, vista.getBoundingClientRect().height - naturale) : 0;   // comandi del video sotto il telefono
   const altri = (h3 ? h3.getBoundingClientRect().height + 8 : 0) + (com ? com.getBoundingClientRect().height + 8 : 0) + barra;

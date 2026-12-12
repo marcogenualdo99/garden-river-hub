@@ -620,11 +620,15 @@ button.sc-nome-ads strong { color: var(--green-700); }
 #scheda .tel { max-height: none; width: 377px; max-width: none; zoom: var(--zoom-tel, 1); }
 @media (max-width: 800px) { #sc-ante { position: static; } #scheda .tel { zoom: 1; width: 100%; max-width: 377px; } }
 
-.sc-ante-comandi { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-.sc-ante-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-#sc-ante .sc-segmenti { align-self: flex-start; padding: 2px; }
-#sc-ante .sc-segmenti button { min-height: 28px; padding: 0 10px; font-size: 12px; }
-#sc-ante .sc-interruttore { min-height: 28px; margin: 0; font-size: 12px; }
+.sc-ante-comandi { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.sc-ante-riga { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#sc-ante .sc-segmenti { display: flex; align-self: stretch; gap: 0; padding: 2px; border-radius: 9px; }
+.sc-ante-riga .sc-segmenti { align-self: auto; }
+#sc-ante .sc-segmenti button { flex: 1; justify-content: center; min-height: 26px; padding: 0 9px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
+#sc-ante .sc-interruttore { min-height: 26px; gap: 6px; margin: 0; font-size: 12px; white-space: nowrap; }
+#sc-ante .sc-interruttore i { width: 28px; height: 16px; }
+#sc-ante .sc-interruttore i::after { width: 12px; height: 12px; }
+#sc-ante .sc-interruttore[aria-checked="true"] i::after { transform: translateX(12px); }
 .sc-ante-vista { width: calc(377px * var(--zoom-tel, 1)); max-width: 100%; margin: 0 auto 8px; }
 @media (max-width: 800px) { .sc-contenuto { grid-template-columns: minmax(0, 1fr); } }
 .sc-foglio:has(.sc-contenuto) { max-width: min(1400px, 96vw); }
