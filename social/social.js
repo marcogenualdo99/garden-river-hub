@@ -21,7 +21,7 @@ let campagne = null;       // pubblicita' di Meta, lette dalla funzione cloud
 let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
 let extra = {};            // pubblico, storie e altri profili
 const ui = {
-  giorniAperti: new Set(), nuovaCategoria: '', vista: 'produzione', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  giorniAperti: new Set(), nuovaCategoria: '', vista: 'produzione', copione: 'mancano', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   scelto: null,        // contenuto da piazzare sul calendario
   feed: null,          // contenuto in anteprima nel feed
   altro: false,
@@ -800,8 +800,69 @@ function vistaCampagne() {
 }
 
 // ── Disegno ────────────────────────────────────────────────────────────────
+// ── SCRIPT: il copione di ogni contenuto, da spuntare mentre si gira ───────
+// Mostra i tuoi contenuti con uno script scritto, ancora non pubblicati.
+// Ogni scena si spunta con un tocco (stessa spunta del «Giro adesso»).
+function schedaScript(c) {
+  const scene = L.scritte(c);
+  const fatte = scene.filter(x => x.fatto).length;
+  const mancano = scene.length - fatte;
+  const id = esc(c.id);
+  const testo = (n, v, classe = '') => v ? `<em class="${classe}"><b>${n}</b>${esc(v)}</em>` : '';
+  return `<article class="sc-card sc-copione ${mancano ? '' : 'completo'}">
+    <div class="sc-copione-testa">
+      <div><h3>${esc(titoloDi(c))}</h3>
+        <div class="sc-etichette">${badge(c.stato)}${c.data ? `<span class="quando">${esc(L.dataLunga(c.data))}</span>` : ''}${c.fattibilita ? `<span>${esc(c.fattibilita)}</span>` : ''}</div></div>
+      <strong class="sc-copione-conta">${mancano ? `Mancano ${mancano}` : 'Tutto girato'}<small>${fatte} di ${scene.length}</small></strong>
+    </div>
+    <div class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></div>
+    ${scene.map((x, i) => `<button class="sc-scena ${x.fatto ? 'fatta' : ''}" data-act="spunta" data-id="${id}" data-sid="${esc(x.sid)}" aria-pressed="${!!x.fatto}">
+      <i>${x.fatto ? ICON('CHECK', 18) : ''}</i>
+      <span><small class="sc-scena-n">Scena ${i + 1}${x.tempo ? ' · ' + esc(x.tempo) : ''}</small>
+        ${testo('Si vede', x.vede, 'vede')}${testo('Si dice', x.dice, 'voce')}${testo('Scritta', x.scritta, 'scritta')}</span>
+    </button>`).join('')}
+    <div class="sc-azioni"><button class="sc-btn bordo" data-act="apri" data-id="${id}">Apri il contenuto</button>
+      ${!mancano && c.stato === 'da_girare' ? `<button class="sc-btn" data-act="script-girato" data-id="${id}">Segna come pronto per il montaggio</button>` : ''}</div>
+  </article>`;
+}
+
+const rigaScript = c => {
+  const scene = L.scritte(c), fatte = scene.filter(x => x.fatto).length;
+  return `<button class="sc-card sc-riga-script" data-act="apri-script" data-id="${esc(c.id)}">
+    <span><strong>${esc(titoloDi(c))}</strong><small>${[L.nomeStato(c.stato), c.data ? L.dataLunga(c.data) : ''].filter(Boolean).map(esc).join(' · ')}</small>
+      <span class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></span></span>
+    <b class="${fatte === scene.length ? 'ok' : ''}">${fatte === scene.length ? 'Girato' : `${fatte} di ${scene.length}`}</b>
+  </button>`;
+};
+
+function vistaScript() {
+  const tutti = miei().filter(c => c.stato !== 'pubblicato');
+  const aperto = tutti.find(c => c.id === ui.scriptId && L.scritte(c).length);
+  if (aperto) return `<button class="sc-link sc-indietro" data-act="chiudi-script">← Tutti gli script</button>${schedaScript(aperto)}`;
+  const conScript = tutti.filter(c => L.scritte(c).length);
+  const senza = tutti.filter(c => c.stato === 'da_girare' && !L.scritte(c).length);
+  const girato = c => L.scritte(c).every(x => x.fatto);
+  const dagirare = conScript.filter(c => !girato(c))
+    .sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b)));
+  const finiti = conScript.filter(girato);
+  const scene = conScript.flatMap(c => L.scritte(c));
+  const fatte = scene.filter(x => x.fatto).length;
+  const parte = ui.copione === 'girati' ? 'girati' : 'mancano';
+  const lista = parte === 'girati' ? finiti : dagirare;
+  return `${scene.length ? `<div class="sc-card sc-riepilogo-script">
+      <div><strong>${fatte} di ${scene.length}</strong> scene girate</div>
+      <div class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></div>
+      <small>${dagirare.length ? `${dagirare.length} ${dagirare.length === 1 ? 'contenuto' : 'contenuti'} ancora da finire` : 'Hai girato tutto'}${finiti.length ? ` · ${finiti.length} già ${finiti.length === 1 ? 'girato' : 'girati'}` : ''}</small>
+    </div>` : ''}
+    ${barra(segmenti('copione', parte, [['mancano', `Da girare · ${dagirare.length}`], ['girati', `Girati · ${finiti.length}`]], 'Cosa guardi'))}
+    ${lista.map(rigaScript).join('') || vuoto(parte === 'girati' ? 'Nessun contenuto ancora girato per intero.' : conScript.length ? 'Hai girato tutte le scene.' : 'Nessuno script. Scrivilo nel passo «Script» di un tuo contenuto e comparirà qui.')}
+    ${parte === 'mancano' && senza.length ? `<h3 class="sc-ris-titolo">Script ancora da scrivere</h3>${senza.map(c => `<div class="sc-card sc-completo"><span><strong>${esc(titoloDi(c))}</strong> è «Da girare» ma non ha scene.</span>
+      <button class="sc-btn bordo" data-act="apri" data-id="${esc(c.id)}">Scrivi lo script</button></div>`).join('')}` : ''}`;
+}
+
 const VISTE = {
   produzione: ['Produzione e calendario', vistaProduzione],
+  script:     ['Script', vistaScript],
   feed:       ['Feed', vistaFeed],
   risultati:  ['Risultati', vistaRisultati],
   campagne:   ['Campagne', vistaCampagne],
@@ -1174,6 +1235,13 @@ const AZIONI = {
     if (c) salva(c.id, { scene: c.scene.map(x => x.sid === el.dataset.sid ? { ...x, fatto: !x.fatto } : x) });
   },
   parte: el => { ui.parte = el.dataset.v; },
+  copione: el => { ui.copione = el.dataset.v; },
+  'apri-script': el => { ui.scriptId = el.dataset.id; window.scrollTo(0, 0); },
+  'chiudi-script': () => { ui.scriptId = null; window.scrollTo(0, 0); },
+  'script-girato': el => {
+    const c = trova(el.dataset.id);
+    if (c) { ui.scriptId = null; salva(c.id, { stato: 'pronto' }); toast('Spostato in «Pronto»'); }
+  },
   settimana: el => { ui.settimana = el.dataset.v; window.scrollTo(0, 0); },
   // Da proposta a contenuto mio: con lo script già scritto si può girare.
   prendi: el => {
