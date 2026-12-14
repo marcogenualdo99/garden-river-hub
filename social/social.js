@@ -129,16 +129,19 @@ function piattaformeCal(c) {
 const sigle = c => `<span class="sc-sigle">${L.piattaformeDi(c).map(p => `<i class="pf-${p}">${L.PIATTAFORME[p].sigla}</i>`).join('')}</span>`;
 
 function riga(c) {
-  const sotto = L.cosaManca(c) || L.categoriaDi(c);
+  const manca = L.cosaManca(c);
+  const cat = L.categoriaDi(c);
   const scelta = ui.scelto === c.id;
   return `<div class="sc-riga-blocco ${scelta ? 'scelto' : ''}" data-drag="${esc(c.id)}">
     <button class="sc-riga" data-act="apri" data-id="${esc(c.id)}">
-      <span class="sc-riga-data">${c.data ? esc(L.dataBreve(c.data)) : 'senza data'}</span>
-      <span class="sc-riga-testo"><strong>${esc(titoloDi(c))}</strong><small>${esc(sotto)}</small></span>
+      <span class="sc-riga-testo">
+        <strong>${esc(titoloDi(c))}</strong>
+        <span class="sc-riga-meta">${cat ? `<em class="sc-cat">${esc(cat)}</em>` : ''}${manca ? `<small>${esc(manca)}</small>` : ''}</span>
+      </span>
       ${L.proposta(c) ? `<span class="sc-consigliata">${c.origine === 'piano' ? 'Dal piano' : 'Dalla banca'}</span>` : ''}
-      ${badge(c.stato)}
+      ${c.stato !== 'idea' ? badge(c.stato) : ''}
     </button>
-    <button class="sc-link sc-metti" data-act="scegli" data-id="${esc(c.id)}">${scelta ? 'Annulla' : c.data ? 'Cambia giorno' : 'Metti in calendario'}</button>
+    <button class="sc-link sc-metti" data-act="scegli" data-id="${esc(c.id)}">${scelta ? 'Annulla' : c.data ? 'Cambia giorno · ' + esc(L.dataBreve(c.data)) : 'Metti in calendario'}</button>
   </div>`;
 }
 
