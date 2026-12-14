@@ -257,11 +257,13 @@ function elenco() {
     && (!q || [c.titolo, c.nota, c.didascalia, L.categoriaDi(c), ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
   const aperti = tutti.filter(c => c.esito !== 'scartata');
   const lavorazione = aperti.filter(c => c.stato !== 'idea').sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b)));
-  const idee = aperti.filter(c => c.stato === 'idea').sort((a, b) => (b.creato || 0) - (a.creato || 0));
+  const perRecente = (a, b) => (b.creato || 0) - (a.creato || 0);
+  const conScript = aperti.filter(c => c.stato === 'idea' && L.scritte(c).length).sort(perRecente);
+  const idee = aperti.filter(c => c.stato === 'idea' && !L.scritte(c).length).sort(perRecente);
   const scartate = tutti.filter(c => c.esito === 'scartata');
-  const gruppo = (nome, lista) => lista.length ? `<h3>${nome} <span class="sc-quanti">${lista.length}</span></h3>${lista.map(riga).join('')}` : '';
+  const colonna = (nome, lista) => `<section class="sc-col"><h3>${nome} <span class="sc-quanti">${lista.length}</span></h3>${lista.map(riga).join('') || '<p class="sc-col-vuota">Nessun contenuto</p>'}</section>`;
 
-  return gruppo('In lavorazione', lavorazione) + gruppo('Idee', idee)
+  return (aperti.length ? `<div class="sc-colonne">${colonna('Idee', idee)}${colonna('Con script', conScript)}${colonna('In lavorazione', lavorazione)}</div>` : '')
     + (!aperti.length ? vuoto(q ? 'Nessun risultato.' : 'Qui ci sono solo i tuoi contenuti. Scrivi un\'idea qui sopra, oppure scegli «La realizzo» su una proposta del piano.') : '')
     + (scartate.length ? `<details class="sc-scartate"><summary>Scartate (${scartate.length})</summary>${scartate.map(c => `<div><span>${esc(titoloDi(c))}</span><button class="sc-link" data-act="ripristina" data-id="${esc(c.id)}">Ripristina</button></div>`).join('')}</details>` : '');
 }

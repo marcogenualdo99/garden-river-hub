@@ -593,7 +593,12 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-cal-layout { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 20px; }
 .sc-cal-colonna, .sc-vassoio { flex: none; width: 100%; }
 .sc-vassoio { border-top: 1px solid var(--gray-100); padding-top: 14px; }
-.sc-vassoio #elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0 14px; align-items: start; }
+.sc-vassoio #elenco { display: block; }
+.sc-colonne { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.sc-col { min-width: 0; }
+.sc-col > h3 { margin: 0 0 10px; }
+.sc-col-vuota { color: var(--gray-500); font-size: 13px; margin: 0; }
+@media (max-width: 900px) { .sc-colonne { grid-template-columns: 1fr; } }
 .sc-vassoio #elenco > h3, .sc-vassoio #elenco > details, .sc-vassoio #elenco > .sc-vuoto { grid-column: 1 / -1; }
 .sc-giorno { min-height: 128px; }
 
