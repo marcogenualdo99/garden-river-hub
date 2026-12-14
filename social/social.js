@@ -828,7 +828,7 @@ function schedaScript(c) {
 
 const rigaScript = c => {
   const scene = L.scritte(c), fatte = scene.filter(x => x.fatto).length;
-  const sotto = [L.nomeStato(c.stato), c.origine === 'banca' ? 'Banca idee' : c.origine === 'piano' && !L.mia(c) ? 'Proposta' : '', c.data ? L.dataLunga(c.data) : ''].filter(Boolean).map(esc).join(' · ');
+  const sotto = [L.nomeStato(c.stato), c.data ? L.dataLunga(c.data) : ''].filter(Boolean).map(esc).join(' · ');
   return `<button class="sc-card sc-riga-script" data-act="${scene.length ? 'apri-script' : 'apri'}" data-id="${esc(c.id)}">
     <span><strong>${esc(titoloDi(c))}</strong><small>${sotto}</small>
       ${scene.length ? `<span class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></span>` : ''}</span>
@@ -837,13 +837,13 @@ const rigaScript = c => {
 };
 
 function vistaScript() {
-  // Tutto ciò che non è ancora uscito: i tuoi contenuti, le proposte e la banca idee.
-  const tutti = contenuti.filter(c => c.stato !== 'pubblicato' && c.esito !== 'scartata');
+  // Solo i tuoi contenuti non ancora usciti (quelli presi con «La realizzo» o creati da te).
+  const tutti = miei().filter(c => c.stato !== 'pubblicato');
   const aperto = tutti.find(c => c.id === ui.scriptId && L.scritte(c).length);
   if (aperto) return `<button class="sc-link sc-indietro" data-act="chiudi-script">← Tutti gli script</button>${schedaScript(aperto)}`;
   const conScript = tutti.filter(c => L.scritte(c).length);
   const girato = c => L.scritte(c).every(x => x.fatto);
-  const ordine = c => (c.stato === 'da_girare' ? 0 : L.mia(c) ? 1 : c.origine === 'piano' ? 2 : 3);
+  const ordine = c => (c.stato === 'da_girare' ? 0 : 1);
   const perOrdine = (a, b) => ordine(a) - ordine(b) || (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b));
   const gruppi = {
     mancano: conScript.filter(c => !girato(c)).sort(perOrdine),
@@ -854,7 +854,7 @@ function vistaScript() {
   const fatte = scene.filter(x => x.fatto).length;
   const parte = gruppi[ui.copione] ? ui.copione : 'mancano';
   const vuote = { mancano: conScript.length ? 'Hai girato tutte le scene.' : 'Nessuno script scritto.', girati: 'Nessun contenuto ancora girato per intero.', senza: 'Tutti i contenuti hanno uno script.' };
-  const titoli = { 0: 'Da girare', 1: 'I miei contenuti', 2: 'Proposte della settimana', 3: 'Banca idee' };
+  const titoli = { 0: 'Da girare', 1: 'Da scrivere o preparare' };
   let ultimo = -1;
   return `${scene.length ? `<div class="sc-card sc-riepilogo-script">
       <div><strong>${fatte} di ${scene.length}</strong> scene girate</div>
