@@ -1361,7 +1361,7 @@ const AZIONI = {
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
-const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno-apri', 'giorno', 'canale', 'posizione', 'pulito', 'bio', 'mese-oggi']);
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno-apri', 'giorno', 'canale', 'posizione', 'pulito', 'bio', 'mese-oggi', 'copione', 'apri-script', 'chiudi-script']);
 
 document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
