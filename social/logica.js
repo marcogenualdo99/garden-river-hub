@@ -158,6 +158,10 @@ export function nomeSettimana(lunedi) {
   return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mese(b)}` : `${a.getDate()} ${mese(a)} – ${b.getDate()} ${mese(b)}`;
 }
 
+// Etichette suggerite per le scene (se ne può scrivere anche una propria).
+export const TAG_SCENA = ['HOOK', 'SVILUPPO', 'DETTAGLIO', 'TRANSIZIONE', 'PROVA', 'CTA', 'CHIUSURA'];
+export const tagDi = s => String(s.tag || '').trim().toUpperCase();
+
 // Scene in cui c'è già scritto qualcosa.
 export const scritte = c => (c.scene || []).filter(s => (s.vede || s.dice || s.scritta || '').trim());
 

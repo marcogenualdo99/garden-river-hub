@@ -1,8 +1,8 @@
 // La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=53';
-import * as A from './analisi.js?v=53';
-import { sceltaIngrediente } from './analisi-viste.js?v=53';
+import * as L from './logica.js?v=59';
+import * as A from './analisi.js?v=59';
+import { sceltaIngrediente } from './analisi-viste.js?v=59';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -67,12 +67,15 @@ function script(b) {
         <span><button class="sc-link" data-act="gira" data-i="${i}" aria-pressed="${!!s.fatto}">${s.fatto ? 'Girata: annulla' : 'Segna girata'}</button>
         <button class="sc-link" data-act="togli-scena" data-i="${i}">Elimina scena</button></span>
       </div>
+      <label class="sc-campo sc-tag-campo"><span>Tag (facoltativo)</span>
+        <input data-scena="${i}" data-k="tag" list="sc-tag-elenco" value="${esc(s.tag)}" placeholder="Es. HOOK, CHIUSURA" autocomplete="off" autocapitalize="characters"></label>
       <div class="sc-tre">
         ${casella(s, i, 'vede', 'Cosa si vede', 'Es. la porta della casetta che si apre')}
         ${casella(s, i, 'dice', 'Cosa si dice', 'Le parole esatte. Vuoto se non parla nessuno')}
         ${casella(s, i, 'scritta', 'Scritta sullo schermo', 'Vuoto se non serve')}
       </div>
     </div>`).join('')}
+    <datalist id="sc-tag-elenco">${L.TAG_SCENA.map(t => `<option value="${t}">`).join('')}</datalist>
     <div class="sc-azioni sc-sotto-scene">
       <button class="sc-btn bordo" data-act="aggiungi-scena">${scene.length ? 'Aggiungi scena' : 'Aggiungi la prima scena'}</button>
       ${L.scritte(b).length ? '<button class="sc-link" data-act="copia-copione">Copia lo script</button>' : ''}

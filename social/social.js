@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=53';
-import * as S from './scheda.js?v=53';
-import * as A from './analisi.js?v=53';
-import * as V from './analisi-viste.js?v=53';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=53';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=53';
+import * as L from './logica.js?v=59';
+import * as S from './scheda.js?v=59';
+import * as A from './analisi.js?v=59';
+import * as V from './analisi-viste.js?v=59';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=59';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=59';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -305,7 +305,7 @@ function disegnaGiro() {
         <button class="sc-btn" data-act="apri" data-id="${esc(c.id)}">Apri</button></div>`).join('')
       + gruppi.map(g => `<h3>${esc(g.luogo)}</h3>${g.scene.map(({ c, s }) => `<button class="sc-scena ${s.fatto ? 'fatta' : ''}" data-act="spunta" data-id="${esc(c.id)}" data-sid="${esc(s.sid)}" aria-pressed="${!!s.fatto}">
           <i>${s.fatto ? ICON('CHECK', 18) : ''}</i>
-          <span><strong>${esc(s.vede || s.dice || 'Scena')}</strong>${s.dice ? `<em>${esc(s.dice)}</em>` : ''}<small>${esc(titoloDi(c))}${s.tempo ? ' · ' + esc(s.tempo) : ''}</small></span>
+          <span><strong>${esc(s.vede || s.dice || 'Scena')}</strong>${s.dice ? `<em>${esc(s.dice)}</em>` : ''}<small>${L.tagDi(s) ? `<mark class="sc-tag">${esc(L.tagDi(s))}</mark>` : ''}${esc(titoloDi(c))}${s.tempo ? ' · ' + esc(s.tempo) : ''}</small></span>
         </button>`).join('')}`).join('');
   $('giro-corpo').scrollTop = y;
 }
@@ -818,7 +818,7 @@ function schedaScript(c) {
     <div class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></div>
     ${scene.map((x, i) => `<button class="sc-scena ${x.fatto ? 'fatta' : ''}" data-act="spunta" data-id="${id}" data-sid="${esc(x.sid)}" aria-pressed="${!!x.fatto}">
       <i>${x.fatto ? ICON('CHECK', 18) : ''}</i>
-      <span><small class="sc-scena-n">Scena ${i + 1}${x.tempo ? ' · ' + esc(x.tempo) : ''}</small>
+      <span><small class="sc-scena-n">${L.tagDi(x) ? `<mark class="sc-tag">${esc(L.tagDi(x))}</mark>` : ''}Scena ${i + 1}${x.tempo ? ' · ' + esc(x.tempo) : ''}</small>
         ${testo('Si vede', x.vede, 'vede')}${testo('Si dice', x.dice, 'voce')}${testo('Scritta', x.scritta, 'scritta')}</span>
     </button>`).join('')}
     <div class="sc-azioni"><button class="sc-btn bordo" data-act="apri" data-id="${id}">Apri il contenuto</button>
