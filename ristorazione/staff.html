@@ -16,7 +16,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collection, doc, setDoc, deleteDoc, getDocs, getDoc, getDocsFromServer, onSnapshot, updateDoc, query, where, arrayUnion, writeBatch, deleteField }
+  import { getFirestore, collection, doc, setDoc, deleteDoc, getDocs, getDoc, getDocsFromServer, onSnapshot, updateDoc, query, where, arrayUnion, writeBatch, deleteField, runTransaction }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   import { getAuth, signInAnonymously, onAuthStateChanged }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -34,7 +34,7 @@
   const db   = getFirestore(app);
   const auth = getAuth(app);
 
-  window._fb = { db, collection, doc, setDoc, deleteDoc, getDocs, getDoc, getDocsFromServer, onSnapshot, updateDoc, query, where, arrayUnion, writeBatch, deleteField };
+  window._fb = { db, collection, doc, setDoc, deleteDoc, getDocs, getDoc, getDocsFromServer, onSnapshot, updateDoc, query, where, arrayUnion, writeBatch, deleteField, runTransaction };
 
   function ready() {
     if (window._fbReady) return;
@@ -989,12 +989,12 @@ body.monitor .kds-edit-btn{width:42px;height:42px}
     <p style="font-size:12px;color:var(--gray-500);margin-bottom:14px" id="mos-sub"></p>
     <div id="mos-sblocco" style="margin-bottom:12px"></div>
     <div id="mos-body"></div>
-    <div style="margin-top:14px">
-      <button onclick="resetComandaStaff()" style="width:100%;height:44px;background:#DC2626;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;font-family:var(--font)">Reset comanda</button>
-    </div>
-    <div class="mbtns" style="margin-top:10px">
+    <div class="mbtns" style="margin-top:14px">
       <button class="mcancel" onclick="document.getElementById('modal-ordine-staff').classList.add('hidden')">Annulla</button>
       <button class="msave" onclick="salvaOrdineStaff()">Salva modifica</button>
+    </div>
+    <div style="margin-top:20px;text-align:center">
+      <button onclick="resetComandaStaff()" style="min-height:44px;padding:0 16px;background:none;color:#B91C1C;border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font)">Elimina comanda</button>
     </div>
   </div>
 </div>
@@ -1162,6 +1162,10 @@ body.monitor .kds-edit-btn{width:42px;height:42px}
 <datalist id="tavoli-datalist"></datalist>
 
 <div class="toast" id="toast"></div>
+<div id="undo-comanda" role="status" style="display:none;position:fixed;top:calc(env(safe-area-inset-top) + 16px);left:16px;right:16px;max-width:440px;margin:0 auto;z-index:3000;align-items:center;gap:12px;background:var(--green-700);color:#fff;padding:6px 8px 6px 18px;border-radius:26px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18)">
+  <span id="undo-comanda-testo" style="flex:1;min-width:0"></span>
+  <button type="button" onclick="annullaEliminaComanda()" style="min-height:44px;padding:0 18px;background:#fff;color:var(--green-700);border:none;border-radius:22px;font-size:13px;font-weight:800;cursor:pointer;font-family:var(--font)">Annulla</button>
+</div>
 
 <script>
 // ── COSTANTI ────────────────────────────────────────────────────────────────
@@ -3259,17 +3263,59 @@ function mosStep(menuId, cat, delta) {
   if (el) el.textContent = _mosData.selezioni[menuId];
 }
 
+let _comandaEliminata = null, _undoTimer;
+
+function nascondiUndoComanda() {
+  clearTimeout(_undoTimer);
+  _comandaEliminata = null;
+  document.getElementById('undo-comanda').style.display = 'none';
+}
+
 async function resetComandaStaff() {
   if (!_mosData) return;
   if (!confirm(`Eliminare la comanda ${_mosData.tipo} di ${_mosData.famNome}?`)) return;
-  const { db, doc, deleteDoc } = window._fb;
+  const { db, doc, getDoc, deleteDoc } = window._fb;
+  const famNome = _mosData.famNome;
   const ordId = `${_mosData.famId}_${_mosData.data}_${_mosData.tipo}`;
   try {
-    await deleteDoc(doc(db, 'ordini_ristorazione', ordId));
+    const ref = doc(db, 'ordini_ristorazione', ordId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) { showToast('Non c\'è nessuna comanda da eliminare'); return; }
+    const dati = snap.data();
+    await deleteDoc(ref);
     document.getElementById('modal-ordine-staff').classList.add('hidden');
-    showToast('Comanda eliminata');
     renderReport();
+    nascondiUndoComanda();
+    _comandaEliminata = { id: ordId, dati };
+    document.getElementById('toast').classList.remove('show');
+    document.getElementById('undo-comanda-testo').textContent = `Comanda di ${famNome} eliminata`;
+    document.getElementById('undo-comanda').style.display = 'flex';
+    _undoTimer = setTimeout(nascondiUndoComanda, 8000);
   } catch(e) { showToast('Errore: ' + e.message); console.error(e); }
+}
+
+// Rimette la comanda com'era, ma solo se nel frattempo non ne è arrivata un'altra.
+async function annullaEliminaComanda() {
+  const c = _comandaEliminata;
+  if (!c) return;
+  nascondiUndoComanda();
+  const { db, doc, runTransaction } = window._fb;
+  try {
+    const ref = doc(db, 'ordini_ristorazione', c.id);
+    const ripristinata = await runTransaction(db, async tx => {
+      if ((await tx.get(ref)).exists()) return false;
+      tx.set(ref, c.dati);
+      return true;
+    });
+    showToast(ripristinata ? 'Comanda ripristinata' : 'C\'è già una comanda nuova: non l\'ho sostituita');
+    renderReport();
+  } catch(e) {
+    console.error(e);
+    _comandaEliminata = c;
+    document.getElementById('undo-comanda').style.display = 'flex';
+    _undoTimer = setTimeout(nascondiUndoComanda, 8000);
+    showToast('Ripristino non riuscito — riprova');
+  }
 }
 
 async function salvaOrdineStaff() {
