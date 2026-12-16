@@ -273,6 +273,13 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
 #kpi-strip { position: relative; overflow: hidden; background: var(--grad-forest); border-radius: var(--radius-xl);
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; padding: 6px; box-shadow: var(--soft-shadow); }
 @media (min-width: 768px) { #kpi-strip { grid-template-columns: repeat(4, 1fr); padding: 10px; } }
+#kpi-strip[data-n="1"] { grid-template-columns: 1fr; }
+#kpi-strip[data-n="3"] .kpi-chip:last-child { grid-column: span 2; }
+@media (min-width: 768px) {
+  #kpi-strip[data-n="2"] { grid-template-columns: repeat(2, 1fr); }
+  #kpi-strip[data-n="3"] { grid-template-columns: repeat(3, 1fr); }
+  #kpi-strip[data-n="3"] .kpi-chip:last-child { grid-column: auto; }
+}
 #kpi-strip::before { content: ''; position: absolute; right: -46px; top: -56px; width: 150px; height: 150px; border-radius: 50%;
   background: var(--grad-sun); opacity: .95; pointer-events: none; }
 #kpi-strip::after { content: ''; position: absolute; right: -66px; top: -76px; width: 190px; height: 190px; border-radius: 50%;
@@ -2274,14 +2281,12 @@ function renderKpiStrip() {
   if (man) rows.push({
     icon: ICONS.MANUTENZIONE, tile: 'amber', label: 'Ticket manutenzione',
     value: man.aperti, small: man.aperti === 1 ? ' aperto' : ' aperti',
-    pct: man.aperti > 0 ? Math.min(100, man.aperti * 20) : 4,
     url: 'manutenzione/',
   });
   const ri = homeStats.ristorazione;
   if (ri) rows.push({
     icon: ICONS.RISTORAZIONE, tile: 'sage', label: 'Ordini ristorazione',
     value: ri.ordiniOggi, small: ' oggi',
-    pct: ri.ordiniOggi > 0 ? Math.min(100, ri.ordiniOggi * 8) : 4,
     url: 'ristorazione/staff.html',
   });
   const bi = homeStats.bici;
@@ -2291,13 +2296,20 @@ function renderKpiStrip() {
     pct: bi.totale ? Math.round(bi.occupate / bi.totale * 100) : 0,
     url: 'bici/',
   });
-  if (!rows.length) { wrap._html = ''; wrap.innerHTML = ''; return; }
+  // Solo i contatori dei moduli che l'operatore può usare, come menu e card.
+  const visibili = rows.filter(r => {
+    const mod = MODULES.find(m => m.id === r.url.split('/')[0]);
+    return !mod || moduleAccessible(mod);
+  });
+  wrap.style.display = visibili.length ? '' : 'none';
+  if (!visibili.length) { wrap._html = ''; wrap.innerHTML = ''; return; }
+  wrap.dataset.n = visibili.length;
   const accent = t => t === 'amber' ? 'var(--terracotta)' : 'var(--green-700)';
-  const kpiHtml = rows.map(r => `
+  const kpiHtml = visibili.map(r => `
     <div class="kpi-chip" data-mod="${r.url.split('/')[0]}" onclick="openModule('${r.url}')">
       <div class="kpi-icon" style="background:var(--tile-${r.tile}-bg);color:${accent(r.tile)}">${r.icon}</div>
       <div><div class="kpi-label">${r.label}</div><div class="kpi-value">${r.value}<small>${r.small}</small></div></div>
-      <div class="kpi-bar"><i style="width:${r.pct}%;background:${accent(r.tile)}"></i></div>
+      ${r.pct == null ? '' : `<div class="kpi-bar"><i style="width:${r.pct}%;background:${accent(r.tile)}"></i></div>`}
     </div>`).join('');
   if (wrap._html !== kpiHtml) { wrap._html = kpiHtml; wrap.innerHTML = kpiHtml; }
 }
