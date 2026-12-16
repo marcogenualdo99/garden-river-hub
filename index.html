@@ -1201,9 +1201,26 @@ async function startRealtimeSync() {
     onSnapshot(collection(db, 'permessi'), (snap) => {
       permessi = {};
       snap.docs.forEach(d => { permessi[d.id] = d.data(); });
+      if (!(snap.empty && snap.metadata.fromCache)) sincronizzaPermessiSessione();
       if (currentOperatore) { applyHeader(); renderHome(); }
     }, (err) => console.error('Errore listener permessi:', err));
   } catch(e) { console.error('Errore avvio sync:', e); }
+}
+
+// Menu e moduli leggono i permessi da gr_permessi: va riscritto ogni volta che
+// arrivano quelli veri, altrimenti resta la copia fatta al momento del PIN
+// (vuota o vecchia) e l'operatore continua a vedere moduli non suoi.
+function sincronizzaPermessiSessione() {
+  if (!currentOperatore) return;
+  const p = permessi[currentOperatore] || {};
+  sessionStorage.setItem('gr_permessi', JSON.stringify(p));
+  try {
+    const pers = JSON.parse(localStorage.getItem('gr_session_persist') || 'null');
+    if (pers && pers.nome === currentOperatore) {
+      pers.permessi = p;
+      localStorage.setItem('gr_session_persist', JSON.stringify(pers));
+    }
+  } catch(e) {}
 }
 
 async function fsSetOperatore(nome, ruolo) {
@@ -1233,8 +1250,9 @@ async function forceRefresh() {
     if (JSON.stringify(nuoviOp) === JSON.stringify(operatori) && JSON.stringify(nuoviPerm) === JSON.stringify(permessi)) return;
     operatori = nuoviOp;
     permessi = nuoviPerm;
+    sincronizzaPermessiSessione();
     initLogin();
-    if (currentOperatore) renderHome();
+    if (currentOperatore) { applyHeader(); renderHome(); }
     if (document.getElementById('sec-settings').classList.contains('active')) {
       renderOperatoriList();
       renderPermessiSelect();
