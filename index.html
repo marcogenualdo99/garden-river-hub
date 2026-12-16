@@ -589,6 +589,8 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
   <div class="rail-item" onclick="openModule('shop/')"><span data-icon="BAG"></span><span>Shop</span></div>
   <div class="rail-item" onclick="openModule('spiaggia/')"><span data-icon="SPIAGGIA"></span><span>Spiag.</span></div>
   <div class="rail-item" onclick="openModule('manutenzione/')"><span data-icon="MANUTENZIONE"></span><span>Manut.</span></div>
+  <div class="rail-item" onclick="openModule('navetta/')"><span data-icon="NAVETTA"></span><span>Navetta</span></div>
+  <div class="rail-item" onclick="openModule('area-ospite/gestione.html')"><span data-icon="ANIMAZIONE"></span><span>Ospite</span></div>
   <div class="rail-item" onclick="openModule('mense/')"><span data-icon="MENSE"></span><span>Mense</span></div>
   <div class="rail-item" onclick="openModule('social/')"><span data-icon="SOCIAL"></span><span>Social</span></div>
   <div class="rail-spacer"></div>
@@ -1788,6 +1790,7 @@ function applyHeader() {
   document.getElementById('header-name').textContent   = currentOperatore ? `${saluto()}, ${currentOperatore}` : '';
   document.getElementById('header-role').textContent   = admin ? 'Amministratore' : 'Operatore';
   document.getElementById('btn-settings').style.display = admin ? '' : 'none';
+  if (window.GRMenu) GRMenu.applica();
   const bsl = document.getElementById('btn-scontrino-libero');
   if (bsl) bsl.style.display = puoFiscalizzare() ? '' : 'none';
   const homeEyebrow = document.getElementById('home-eyebrow');
@@ -3495,5 +3498,6 @@ start();
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(riallinea, 100); });
 })();
 </script>
+<script src="assets/menu-permessi.js?v=1"></script>
 </body>
 </html>
