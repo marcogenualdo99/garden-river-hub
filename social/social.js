@@ -6,7 +6,7 @@ import * as A from './analisi.js?v=65';
 import * as V from './analisi-viste.js?v=65';
 import { apriDati, nuovoId, DEMO } from './dati.js?v=65';
 import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=65';
-import { apriEsporta } from './esporta.js?v=65';
+import { apriEsporta } from './esporta.js?v=66';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);

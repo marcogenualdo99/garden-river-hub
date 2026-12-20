@@ -1,5 +1,6 @@
-// Esportazione dei contenuti da mandare ad altre persone: testo (condividi o copia) o PDF dalla stampa.
+// Esportazione dei contenuti da mandare ad altre persone: testo (condividi o copia) o file PDF.
 import * as L from './logica.js?v=65';
+import { creaPdf } from './pdf.js?v=66';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PARTI = [['script', 'Script'], ['testo', 'Testo del post'], ['info', 'Idea e note'], ['link', 'Link di riferimento']];
@@ -39,20 +40,23 @@ export const testoEsporta = (lista, parti) => lista.map(c =>
   [(c.titolo || 'Senza titolo').toUpperCase(), ...dettagli(c), ...blocchi(c, parti).map(([t, x]) => `\n— ${t} —\n${x}`)].join('\n')
 ).join('\n\n==========\n\n');
 
-function stampa(lista, parti, copertine) {
-  let foglio = document.getElementById('sc-stampa');
-  if (!foglio) document.body.append(foglio = Object.assign(document.createElement('div'), { id: 'sc-stampa' }));
-  foglio.innerHTML = lista.map(c => `<article>
-    ${copertine.has(c.id) ? `<img src="${esc(copertine.get(c.id))}" alt="">` : ''}
-    <h1>${esc(c.titolo || 'Senza titolo')}</h1>
-    <p class="dettagli">${dettagli(c).map(esc).join('<br>')}</p>
-    ${blocchi(c, parti).map(([t, x]) => `<h2>${t}</h2><p>${esc(x)}</p>`).join('')}
-  </article>`).join('');
-  document.body.classList.add('sc-in-stampa');
-  window.addEventListener('afterprint', () => document.body.classList.remove('sc-in-stampa'), { once: true });
-  // L'immagine di copertina deve essere pronta prima di aprire la stampa.
-  Promise.all([...foglio.querySelectorAll('img')].map(i => i.decode().catch(() => {}))).then(() => window.print());
+const nomeFile = lista => (lista.length === 1 ? (lista[0].titolo || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '') || 'Contenuti social';
+
+const filePdf = async (lista, parti, copertine) => new File([await creaPdf(lista.map(c => ({
+  titolo: c.titolo || 'Senza titolo', dettagli: dettagli(c), blocchi: blocchi(c, parti), copertina: copertine.get(c.id),
+})))], nomeFile(lista) + '.pdf', { type: 'application/pdf' });
+
+function scarica(file) {
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+// Il telefono (e Safari) possono allegare il file direttamente a WhatsApp o alla mail.
+const allegabile = () => !!navigator.canShare?.({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] });
 
 export function apriEsporta({ lista, copertine, toast }) {
   if (!lista.length) return toast('Non c\'è niente da esportare', true);
@@ -66,9 +70,10 @@ export function apriEsporta({ lista, copertine, toast }) {
     : `<p><strong>${esc(lista[0].titolo || 'Senza titolo')}</strong></p>`}
     <div class="sc-esporta-parti">${PARTI.map(([k, t]) => casella('data-parte-esporta', k, t)).join('')}</div>
     <div class="sc-azioni">
-      ${navigator.share ? '<button type="button" class="sc-btn" data-fai="invia">Invia</button>' : ''}
-      <button type="button" class="sc-btn ${navigator.share ? 'bordo' : ''}" data-fai="copia">Copia testo</button>
-      <button type="button" class="sc-btn bordo" data-fai="pdf">PDF / Stampa</button>
+      ${allegabile() ? '<button type="button" class="sc-btn" data-fai="invia-pdf">Invia PDF</button>' : ''}
+      <button type="button" class="sc-btn ${allegabile() ? 'bordo' : ''}" data-fai="pdf">Scarica PDF</button>
+      ${navigator.share ? '<button type="button" class="sc-btn bordo" data-fai="invia">Invia testo</button>' : ''}
+      <button type="button" class="sc-btn bordo" data-fai="copia">Copia testo</button>
       <button type="button" class="sc-link" data-fai="chiudi">Chiudi</button>
     </div>`;
   document.body.append(d);
@@ -77,7 +82,7 @@ export function apriEsporta({ lista, copertine, toast }) {
   const conta = () => {
     const n = scelti().length;
     if (caselle.length) d.querySelector('[data-quanti]').textContent = `${n} di ${lista.length} contenuti`;
-    d.querySelectorAll('[data-fai="invia"], [data-fai="copia"], [data-fai="pdf"]').forEach(b => { b.disabled = !n; });
+    d.querySelectorAll('.sc-btn').forEach(b => { b.disabled = !n; });
   };
   const chiudi = () => { d.close(); d.remove(); };
   d.addEventListener('change', conta);
@@ -90,7 +95,18 @@ export function apriEsporta({ lista, copertine, toast }) {
     if (fai === 'tutti') { const tutti = caselle.every(x => x.checked); caselle.forEach(x => { x.checked = !tutti; }); return conta(); }
     const quali = scelti();
     const parti = Object.fromEntries([...d.querySelectorAll('[data-parte-esporta]')].map(x => [x.dataset.parteEsporta, x.checked]));
-    if (fai === 'pdf') { chiudi(); return stampa(quali, parti, copertine); }
+    if (fai === 'pdf' || fai === 'invia-pdf') {
+      let file;
+      try { file = await filePdf(quali, parti, copertine); }
+      catch (err) { console.error(err); chiudi(); return toast('Non riesco a creare il PDF', true); }
+      chiudi();
+      if (fai === 'invia-pdf') {
+        try { return await navigator.share({ files: [file], title: file.name }); }
+        catch (err) { if (err.name === 'AbortError') return; }   // se la condivisione non parte, si scarica
+      }
+      scarica(file);
+      return toast('PDF scaricato');
+    }
     const testo = testoEsporta(quali, parti);
     try {
       if (fai === 'invia') await navigator.share({ title: quali.length === 1 ? quali[0].titolo || 'Contenuto' : 'Contenuti social', text: testo });
@@ -98,7 +114,7 @@ export function apriEsporta({ lista, copertine, toast }) {
       chiudi();
       if (fai === 'copia') toast('Testo copiato: incollalo dove vuoi');
     } catch (err) {
-      if (err.name !== 'AbortError') { chiudi(); toast('Non riesco a ' + (fai === 'invia' ? 'inviare' : 'copiare') + ': usa PDF / Stampa', true); }
+      if (err.name !== 'AbortError') { chiudi(); toast('Non riesco a ' + (fai === 'invia' ? 'inviare' : 'copiare') + ': usa Scarica PDF', true); }
     }
   });
   conta();
