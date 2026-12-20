@@ -54,6 +54,7 @@ async function memoria() {
       profilo ||= nuovoProfilo || null;
       suI(copertine, profilo, storico, campagne, extra); avvisa(); return n;
     },
+    async salvaImpostazioni(imp) { extra = { ...extra, impostazioni: imp }; suI(copertine, profilo, storico, campagne, extra); },
     async listaConfronto(nomi) { extra = { ...extra, lista: { nomi } }; suI(copertine, profilo, storico, campagne, extra); },
   };
 }
@@ -87,13 +88,14 @@ async function firestore() {
           s.docs.find(d => d.id === '_profilo')?.data(),
           s.docs.find(d => d.id === '_storico')?.data(),
           s.docs.find(d => d.id === '_campagne')?.data(),
-          Object.fromEntries(['pubblico', 'storie', 'confronto', ['lista', 'confronto_lista']].map(x => {
+          Object.fromEntries(['pubblico', 'storie', 'confronto', ['lista', 'confronto_lista'], 'impostazioni'].map(x => {
             const [chiave, doc] = Array.isArray(x) ? x : [x, x];
             return [chiave, s.docs.find(d => d.id === '_' + doc)?.data()];
           }))), onErrore);
     },
     salva: (id, campi) => fs.updateDoc(rif(id), campi),
     listaConfronto: nomi => fs.setDoc(rifImg('_confronto_lista'), { nomi }),
+    salvaImpostazioni: imp => fs.setDoc(rifImg('_impostazioni'), imp),
     async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },
     async elimina(id) { await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
     copertina: (id, img) => img ? fs.setDoc(rifImg(id), { img }) : fs.deleteDoc(rifImg(id)),

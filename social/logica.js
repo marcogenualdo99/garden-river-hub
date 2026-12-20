@@ -10,11 +10,55 @@ export const STATI = [
 ];
 export const nomeStato = id => (STATI.find(s => s.id === id) || STATI[0]).nome;
 
-// Le categorie che usavi su Notion (campo «Tema»).
-export const PILASTRI = ['Festività', 'Promozioni', 'Pet', 'Alloggi', 'Servizi', 'Struttura', 'Food', 'Territorio', 'Animazione'];
+// Categorie di partenza (il campo «Tema» di Notion); poi si cambiano da Impostazioni.
+const PREDEFINITE = ['Festività', 'Promozioni', 'Pet', 'Alloggi', 'Servizi', 'Struttura', 'Food', 'Territorio', 'Animazione'];
+export const PILASTRI = [...PREDEFINITE];
+export const NUMERO_COLORI = 9;   // le classi .sc-cat.cat-N di social.css
 // Nomi vecchi (proposte della routine e contenuti già salvati) → categoria nuova, così i risultati non si spezzano.
 export const CATEGORIE_VECCHIE = { 'Prenotazioni e offerte': 'Promozioni', 'Momenti in famiglia': 'Animazione' };
-export const categoriaDi = c => CATEGORIE_VECCHIE[c.pilastro] || c.pilastro || '';
+
+// Impostazioni: { categorie: [{ nome, colore }], rinomi: { vecchio: nuovo, '' se eliminata } }.
+// Rinominare o eliminare non riscrive i contenuti: si traduce il nome quando si legge.
+const predefinite = () => PREDEFINITE.map((nome, colore) => ({ nome, colore }));
+const leggi = imp => ({ categorie: (imp && imp.categorie) || predefinite(), rinomi: (imp && imp.rinomi) || {} });
+let attuali = leggi();
+export function impostaCategorie(imp) {
+  attuali = leggi(imp);
+  PILASTRI.splice(0, PILASTRI.length, ...attuali.categorie.map(x => x.nome));
+}
+export const coloreDi = nome => (attuali.categorie.find(x => x.nome === nome) || { colore: -1 }).colore;
+const nomeAttuale = n => Object.hasOwn(attuali.rinomi, n) ? attuali.rinomi[n] : n;
+export const categoriaDi = c => nomeAttuale(CATEGORIE_VECCHIE[c.pilastro] || c.pilastro || '');
+
+// Le modifiche restituiscono impostazioni nuove, oppure null se il nome non va.
+const stesso = (a, b) => a.toLocaleLowerCase('it') === b.toLocaleLowerCase('it');
+export function aggiungiCategoria(imp, nome) {
+  const { categorie, rinomi } = leggi(imp);
+  nome = nome.trim();
+  if (!nome || categorie.some(x => stesso(x.nome, nome))) return null;
+  const usi = Array.from({ length: NUMERO_COLORI }, (_, i) => categorie.filter(x => x.colore === i).length);
+  const r = { ...rinomi };
+  delete r[nome];
+  return { categorie: [...categorie, { nome, colore: usi.indexOf(Math.min(...usi)) }], rinomi: r };
+}
+// nuovo = '' elimina la categoria.
+export function cambiaCategoria(imp, vecchio, nuovo) {
+  const { categorie, rinomi } = leggi(imp);
+  nuovo = nuovo.trim();
+  if (nuovo === vecchio || categorie.some(x => x.nome !== vecchio && stesso(x.nome, nuovo))) return null;
+  const r = { ...rinomi };
+  delete r[nuovo];
+  Object.keys(r).forEach(k => { if (r[k] === vecchio) r[k] = nuovo; });
+  r[vecchio] = nuovo;
+  return {
+    categorie: nuovo ? categorie.map(x => x.nome === vecchio ? { ...x, nome: nuovo } : x) : categorie.filter(x => x.nome !== vecchio),
+    rinomi: r,
+  };
+}
+export function coloraCategoria(imp, nome) {
+  const { categorie, rinomi } = leggi(imp);
+  return { categorie: categorie.map(x => x.nome === nome ? { ...x, colore: (x.colore + 1) % NUMERO_COLORI } : x), rinomi };
+}
 export const FATTIBILITA = ['Ora · staff nel villaggio vuoto', "Ora · archivio dell'estate", 'Ora · sul territorio', "All'apertura", 'In piena estate'];
 
 // Piattaforme e formati. I limiti di testo e i tagli sono indicativi: ogni app li
@@ -354,9 +398,9 @@ const SERIE = [
   ['Animazione', /bambin|famigli|piccol|piscina|animazione|compleanno|spiaggia/],
 ];
 export function serieDi(c) {
-  if (c.pilastro) return CATEGORIE_VECCHIE[c.pilastro] || c.pilastro;
+  if (c.pilastro) return categoriaDi(c) || 'Altro';
   const t = `${c.titolo || ''} ${c.didascalia || ''}`.toLowerCase();
-  return (SERIE.find(([, re]) => re.test(t)) || ['Altro'])[0];
+  return nomeAttuale((SERIE.find(([, re]) => re.test(t)) || ['Altro'])[0]) || 'Altro';
 }
 
 // periodo: 'tutto' | '90' (ultimi 90 giorni) | 'estate' (ultima estate con contenuti)

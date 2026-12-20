@@ -1,11 +1,11 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=59';
-import * as S from './scheda.js?v=59';
-import * as A from './analisi.js?v=59';
-import * as V from './analisi-viste.js?v=59';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=59';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=59';
+import * as L from './logica.js?v=63';
+import * as S from './scheda.js?v=63';
+import * as A from './analisi.js?v=63';
+import * as V from './analisi-viste.js?v=63';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=63';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=63';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -21,7 +21,7 @@ let campagne = null;       // pubblicita' di Meta, lette dalla funzione cloud
 let storico = {};          // andamento giorno per giorno, scritto dalla funzione cloud
 let extra = {};            // pubblico, storie e altri profili
 const ui = {
-  giorniAperti: new Set(), nuovaCategoria: '', vista: 'produzione', copione: 'mancano', parte: 'piano', settimana: null, banca: false, quandoBanca: '', schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  giorniAperti: new Set(), nuovaCategoria: '', vista: 'produzione', copione: 'mancano', parte: 'piano', settimana: null, banca: false, quandoBanca: '', categoria: null, categoriaDaAggiungere: '', impostazioniLette: false, schede: new Set(), cerca: '', nuovaIdea: '', giro: false, mese: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   scelto: null,        // contenuto da piazzare sul calendario
   feed: null,          // contenuto in anteprima nel feed
   altro: false,
@@ -128,6 +128,10 @@ function piattaformeCal(c) {
 }
 const sigle = c => `<span class="sc-sigle">${L.piattaformeDi(c).map(p => `<i class="pf-${p}">${L.PIATTAFORME[p].sigla}</i>`).join('')}</span>`;
 
+const SENZA_CATEGORIA = 'Senza categoria';
+// Un colore fisso per categoria: si riconoscono senza leggere.
+const etichettaCat = cat => `<em class="sc-cat cat-${L.coloreDi(cat)}">${esc(cat || SENZA_CATEGORIA)}</em>`;
+
 function riga(c) {
   const manca = L.cosaManca(c);
   const cat = L.categoriaDi(c);
@@ -136,7 +140,7 @@ function riga(c) {
     <button class="sc-riga" data-act="apri" data-id="${esc(c.id)}">
       <span class="sc-riga-testo">
         <strong>${esc(titoloDi(c))}</strong>
-        <span class="sc-riga-meta">${cat ? `<em class="sc-cat">${esc(cat)}</em>` : ''}${manca ? `<small>${esc(manca)}</small>` : ''}</span>
+        <span class="sc-riga-meta">${etichettaCat(cat)}${manca ? `<small>${esc(manca)}</small>` : ''}</span>
       </span>
       ${L.proposta(c) ? `<span class="sc-consigliata">${c.origine === 'piano' ? 'Dal piano' : 'Dalla banca'}</span>` : ''}
       ${c.stato !== 'idea' ? badge(c.stato) : ''}
@@ -256,8 +260,10 @@ function vistaPiano() {
 
 function elenco() {
   const q = ui.cerca.trim().toLowerCase();
-  const tutti = contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
+  const cercati = contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
     && (!q || [c.titolo, c.nota, c.didascalia, L.categoriaDi(c), ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
+  // Filtro per categoria: null = tutte, '' = senza categoria.
+  const tutti = ui.categoria === null ? cercati : cercati.filter(c => L.categoriaDi(c) === ui.categoria);
   const aperti = tutti.filter(c => c.esito !== 'scartata');
   const lavorazione = aperti.filter(c => c.stato !== 'idea').sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b)));
   const perRecente = (a, b) => (b.creato || 0) - (a.creato || 0);
@@ -266,8 +272,15 @@ function elenco() {
   const scartate = tutti.filter(c => c.esito === 'scartata');
   const colonna = (nome, lista) => `<section class="sc-col"><h3>${nome} <span class="sc-quanti">${lista.length}</span></h3>${lista.map(riga).join('') || '<p class="sc-col-vuota">Nessun contenuto</p>'}</section>`;
 
-  return (aperti.length ? `<div class="sc-colonne">${colonna('Idee', idee)}${colonna('Con script', conScript)}${colonna('In lavorazione', lavorazione)}</div>` : '')
-    + (!aperti.length ? vuoto(q ? 'Nessun risultato.' : 'Qui ci sono solo i tuoi contenuti. Scrivi un\'idea qui sopra, oppure scegli «La realizzo» su una proposta del piano.') : '')
+  const conta = {};
+  cercati.filter(c => c.esito !== 'scartata').forEach(c => { const k = L.categoriaDi(c); conta[k] = (conta[k] || 0) + 1; });
+  const voci = [...new Set([...L.PILASTRI, ...Object.keys(conta), '', ui.categoria])].filter(k => k !== null && (conta[k] || k === ui.categoria));
+  const tasto = (k, nome, n) => `<button type="button" class="sc-filtro-cat ${ui.categoria === k ? 'attivo' : ''}" aria-pressed="${ui.categoria === k}" data-act="filtro-cat" ${k === null ? '' : `data-cat="${esc(k)}"`}>${esc(nome)} <span>${n}</span></button>`;
+  const filtri = voci.length > 1 || ui.categoria !== null
+    ? `<div class="sc-filtri-cat" role="group" aria-label="Filtra per categoria">${tasto(null, 'Tutte', Object.values(conta).reduce((a, b) => a + b, 0))}${voci.map(k => tasto(k, k || SENZA_CATEGORIA, conta[k] || 0)).join('')}</div>` : '';
+
+  return filtri + (aperti.length ? `<div class="sc-colonne">${colonna('Idee', idee)}${colonna('Con script', conScript)}${colonna('In lavorazione', lavorazione)}</div>` : '')
+    + (!aperti.length ? vuoto(q || ui.categoria !== null ? 'Nessun risultato.' : 'Qui ci sono solo i tuoi contenuti. Scrivi un\'idea qui sopra, oppure scegli «La realizzo» su una proposta del piano.') : '')
     + (scartate.length ? `<details class="sc-scartate"><summary>Scartate (${scartate.length})</summary>${scartate.map(c => `<div><span>${esc(titoloDi(c))}</span><button class="sc-link" data-act="ripristina" data-id="${esc(c.id)}">Ripristina</button></div>`).join('')}</details>` : '');
 }
 
@@ -876,17 +889,47 @@ const VISTE = {
   feed:       ['Feed', vistaFeed],
   risultati:  ['Risultati', vistaRisultati],
   campagne:   ['Campagne', vistaCampagne],
+  impostazioni: ['Impostazioni', vistaImpostazioni],
 };
+const SOLO_ADMIN = ['campagne', 'impostazioni'];
+
+// ── IMPOSTAZIONI ───────────────────────────────────────────────────────────
+function vistaImpostazioni() {
+  if (!ui.impostazioniLette) return vuoto('Carico le impostazioni…');
+  const quanti = {};
+  contenuti.forEach(c => { const k = L.categoriaDi(c); quanti[k] = (quanti[k] || 0) + 1; });
+  return `<div class="sc-card sc-impo">
+    <h3>Categorie dei contenuti</h3>
+    <p class="sc-nota">Cambia un nome e premi Invio: i contenuti di quella categoria lo seguono. Tocca il pallino per cambiare colore.</p>
+    ${L.PILASTRI.map((nome, i) => `<div class="sc-impo-riga">
+      <button type="button" class="sc-impo-colore sc-cat cat-${L.coloreDi(nome)}" data-act="colore-categoria" data-cat="${esc(nome)}" aria-label="Cambia colore di ${esc(nome)}"></button>
+      <input class="sc-filtro" id="categoria-${i}" data-categoria="${esc(nome)}" value="${esc(nome)}" maxlength="30" aria-label="Nome della categoria ${esc(nome)}" autocomplete="off">
+      <small>${quanti[nome] || 0} contenuti</small>
+      <button type="button" class="sc-link" data-act="elimina-categoria" data-cat="${esc(nome)}">Elimina</button>
+    </div>`).join('') || '<p class="sc-nota">Nessuna categoria.</p>'}
+    <form class="sc-impo-riga" id="nuova-categoria">
+      <input class="sc-filtro" id="nome-categoria" value="${esc(ui.categoriaDaAggiungere)}" maxlength="30" placeholder="Nuova categoria" aria-label="Nuova categoria" autocomplete="off">
+      <button class="sc-btn" type="submit">Aggiungi</button>
+    </form>
+  </div>`;
+}
+
+// Salva e ridisegna; con null (nome vuoto o doppio) avvisa e rimette quello di prima.
+async function salvaCategorie(nuove, messaggio) {
+  if (!admin() || !ui.impostazioniLette) return false;
+  if (!nuove) { toast('Nome vuoto o già usato', true); disegna(); return false; }
+  return prova(() => dati.salvaImpostazioni(nuove), messaggio);
+}
 
 function disegna() {
-  $('sc-tabs').innerHTML = Object.entries(VISTE).filter(([id]) => id !== 'campagne' || admin()).map(([id, [nome]]) =>
+  $('sc-tabs').innerHTML = Object.entries(VISTE).filter(([id]) => !SOLO_ADMIN.includes(id) || admin()).map(([id, [nome]]) =>
     `<button class="sc-tab ${ui.vista === id ? 'attivo' : ''}" data-act="vai" data-vista="${id}" aria-pressed="${ui.vista === id}">${nome}</button>`).join('');
   if (!ui.caricato) return;
   // Ridisegnando, i telefoni restano scorsi dov'erano.
   const scorsi = new Map([...document.querySelectorAll('[data-scorri]')].map(el => [el.dataset.scorri, el.scrollTop]));
   const importa = admin() ? `<button class="sc-btn bordo" data-act="importa">Importa da file</button>` : '';
   const attivo = document.activeElement?.closest('#sc-corpo') ? document.activeElement.id : '';
-  $('sc-corpo').innerHTML = contenuti.length
+  $('sc-corpo').innerHTML = contenuti.length || ui.vista === 'impostazioni'
     ? VISTE[ui.vista][1]()
     : vuoto(`Non c'è ancora nessun contenuto.<div class="sc-azioni centro"><button class="sc-btn" data-act="nuovo">Nuovo contenuto</button>${importa}</div>`);
   document.querySelectorAll('[data-scorri]').forEach(el => { el.scrollTop = scorsi.get(el.dataset.scorri) || 0; });
@@ -1209,6 +1252,13 @@ async function importaFile(file) {
 }
 
 const AZIONI = {
+  'colore-categoria': el => salvaCategorie(L.coloraCategoria(extra.impostazioni, el.dataset.cat), 'Colore cambiato'),
+  'elimina-categoria': el => {
+    const nome = el.dataset.cat, n = contenuti.filter(c => L.categoriaDi(c) === nome).length;
+    if (!confirm(`Eliminare la categoria «${nome}»?${n ? ` I suoi contenuti (${n}) restano, senza categoria.` : ''}`)) return;
+    salvaCategorie(L.cambiaCategoria(extra.impostazioni, nome, ''), 'Categoria eliminata');
+  },
+  'filtro-cat': el => { ui.categoria = el.dataset.cat ?? null; },
   'programma-uscita': () => {
     const b = scheda.bozza;
     if (!admin()) return;
@@ -1366,7 +1416,7 @@ const AZIONI = {
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.
-const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno-apri', 'giorno', 'canale', 'posizione', 'pulito', 'bio', 'mese-oggi', 'copione', 'apri-script', 'chiudi-script']);
+const RIDISEGNA = new Set(['parte', 'settimana', 'vai', 'ordina', 'canale-ris', 'periodo', 'tutte-righe', 'analisi', 'altri-da-segnare', 'campagna', 'ads-livello', 'ads-periodo', 'ads-ordine', 'ads-dentro', 'ads-tutto', 'anteprima', 'altro', 'mese', 'scegli', 'giorno-apri', 'giorno', 'canale', 'posizione', 'pulito', 'bio', 'mese-oggi', 'copione', 'apri-script', 'chiudi-script', 'filtro-cat']);
 
 document.addEventListener('click', e => {
   if (!e.target.closest('#sc-menu')) $('sc-menu').open = false;
@@ -1384,6 +1434,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.bozzaIdea !== undefined) { ui.nuovaIdea = t.value; return; }
+  if (t.id === 'nome-categoria') { ui.categoriaDaAggiungere = t.value; return; }
   if (t.dataset.cerca !== undefined) { ui.cerca = t.value; $('elenco').innerHTML = elenco(); return; }
   if (scheda && t.dataset.rif) { scheda.link = t.value; return; }
   if (!scheda || t.dataset.ingrediente) return;   // le scelte si salvano al "change"
@@ -1414,11 +1465,21 @@ async function aggiungiProfilo() {
 
 document.addEventListener('submit', async e => {
   if (e.target.id === 'aggiungi-profilo') { e.preventDefault(); return aggiungiProfilo(); }
+  if (e.target.id === 'nuova-categoria') {
+    e.preventDefault();
+    const nome = ui.categoriaDaAggiungere.trim();
+    if (!nome) return $('nome-categoria').focus();
+    const nuove = L.aggiungiCategoria(extra.impostazioni, nome);
+    if (nuove) ui.categoriaDaAggiungere = '';
+    if (!await salvaCategorie(nuove, 'Categoria aggiunta')) ui.categoriaDaAggiungere = nome;
+    disegna();
+    return $('nome-categoria')?.focus();
+  }
   if (e.target.id !== 'cattura') return;
   e.preventDefault();
   const titolo = ui.nuovaIdea.trim();
   if (!titolo) return $('cattura-testo').focus();
-  ui.nuovaIdea = ''; ui.cerca = '';
+  ui.nuovaIdea = ''; ui.cerca = ''; ui.categoria = null;
   const ok = await prova(() => dati.crea({ ...NUOVO(), titolo, pilastro: ui.nuovaCategoria, origine: 'manuale', creato: Date.now(), aggiornato: Date.now(), aggiornatoDa: sessione.nome, ...nascita() }), 'Idea aggiunta');
   if (!ok) ui.nuovaIdea = titolo;
   disegna();
@@ -1427,6 +1488,11 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.categoria !== undefined) {
+    const vecchio = t.dataset.categoria, nuovo = t.value.trim();
+    if (nuovo === vecchio) return;
+    return salvaCategorie(nuovo ? L.cambiaCategoria(extra.impostazioni, vecchio, nuovo) : null, 'Categoria rinominata');
+  }
   if (t.dataset.file === 'uscita' && t.files[0]) {
     const file = t.files[0];
     t.value = '';
@@ -1612,7 +1678,14 @@ async function avvia() {
         if (ui.giro) disegnaGiro();
         caricato();
       },
-      (mappa, p, s, c, x) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; extra = x || {}; disegna(); },
+      (mappa, p, s, c, x) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; extra = x || {};
+        L.impostaCategorie(extra.impostazioni);
+        ui.impostazioniLette = true;
+        // Una categoria rinominata o eliminata non resta scelta nei filtri.
+        if (ui.categoria && !L.PILASTRI.includes(ui.categoria)) ui.categoria = null;
+        if (!L.PILASTRI.includes(ui.nuovaCategoria)) ui.nuovaCategoria = '';
+        disegna();
+      },
       errore);
   } catch (e) { errore(e); }
 }
