@@ -1,11 +1,12 @@
 // Interfaccia della sezione Social: Produzione (tutti i contenuti da realizzare,
 // ognuno con la sua scheda), Calendario, Feed e Risultati.
-import * as L from './logica.js?v=63';
-import * as S from './scheda.js?v=63';
-import * as A from './analisi.js?v=63';
-import * as V from './analisi-viste.js?v=63';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=63';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=63';
+import * as L from './logica.js?v=65';
+import * as S from './scheda.js?v=65';
+import * as A from './analisi.js?v=65';
+import * as V from './analisi-viste.js?v=65';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=65';
+import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=65';
+import { apriEsporta } from './esporta.js?v=65';
 
 const HUB_URL = '../';
 const $ = id => document.getElementById(id);
@@ -51,6 +52,8 @@ const trova = id => contenuti.find(c => c.id === id);
 const admin = () => sessione && sessione.ruolo === 'admin';
 // Calendario, Feed e Risultati mostrano solo i contenuti presi in carico.
 const miei = () => contenuti.filter(c => L.mia(c) && c.esito !== 'scartata');
+const perData = (a, b) => (a.data || '9999').localeCompare(b.data || '9999') || titoloDi(a).localeCompare(titoloDi(b));
+const esporta = lista => apriEsporta({ lista, copertine, toast });
 
 // ── Navigazione ────────────────────────────────────────────────────────────
 window.toggleNavGroup = btn => { btn.classList.toggle('collapsed'); btn.nextElementSibling.classList.toggle('collapsed'); };
@@ -258,10 +261,15 @@ function vistaPiano() {
     </details>` : ''}`;
 }
 
-function elenco() {
+function cercatiMiei() {
   const q = ui.cerca.trim().toLowerCase();
-  const cercati = contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
+  return contenuti.filter(c => c.stato !== 'pubblicato' && L.mia(c)
     && (!q || [c.titolo, c.nota, c.didascalia, L.categoriaDi(c), ...(c.scene || []).map(x => x.dice)].join(' ').toLowerCase().includes(q)));
+}
+
+function elenco() {
+  const q = ui.cerca.trim();
+  const cercati = cercatiMiei();
   // Filtro per categoria: null = tutte, '' = senza categoria.
   const tutti = ui.categoria === null ? cercati : cercati.filter(c => L.categoriaDi(c) === ui.categoria);
   const aperti = tutti.filter(c => c.esito !== 'scartata');
@@ -293,7 +301,8 @@ function vistaMiei() {
       <select id="cattura-categoria" aria-label="Categoria"><option value="">Categoria</option>${L.PILASTRI.map(p => `<option ${p === ui.nuovaCategoria ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <button class="sc-btn" type="submit">Aggiungi</button>
     </form>
-    ${barra(daGirare ? `<button class="sc-btn bordo" data-act="giro">Giro adesso · ${daGirare} ${daGirare === 1 ? 'scena' : 'scene'}</button>` : '',
+    ${barra((daGirare ? `<button class="sc-btn bordo" data-act="giro">Giro adesso · ${daGirare} ${daGirare === 1 ? 'scena' : 'scene'}</button>` : '')
+      + '<button class="sc-btn bordo" data-act="esporta-elenco">Esporta</button>',
       `<input class="sc-filtro" id="cerca-idee" data-cerca type="search" value="${esc(ui.cerca)}" placeholder="Cerca" aria-label="Cerca tra i contenuti">`)}
     <div class="sc-cal-layout">
       <div class="sc-cal-colonna" id="cal-colonna">${intestazioneMese(perGiorno)}${legenda(perGiorno)}${calendario(perGiorno)}</div>
@@ -858,7 +867,7 @@ function vistaScript() {
   // Solo i tuoi contenuti non ancora usciti (quelli presi con «La realizzo» o creati da te).
   const tutti = miei().filter(c => c.stato !== 'pubblicato');
   const aperto = tutti.find(c => c.id === ui.scriptId && L.scritte(c).length);
-  if (aperto) return `<button class="sc-link sc-indietro" data-act="chiudi-script">← Tutti gli script</button>${schedaScript(aperto)}`;
+  if (aperto) return `<button class="sc-link sc-indietro" data-act="chiudi-script">← Tutti gli script</button><button class="sc-btn bordo" data-act="esporta" data-id="${esc(aperto.id)}">Invia questo script</button>${schedaScript(aperto)}`;
   const conScript = tutti.filter(c => L.scritte(c).length);
   const girato = c => L.scritte(c).every(x => x.fatto);
   const ordine = c => (c.stato === 'da_girare' ? 0 : 1);
@@ -879,7 +888,7 @@ function vistaScript() {
       <div class="sc-avanzamento"><span><i style="width:${Math.round(fatte / scene.length * 100)}%"></i></span></div>
       <small>${gruppi.mancano.length} da finire · ${gruppi.girati.length} girati · ${gruppi.senza.length} senza script</small>
     </div>` : ''}
-    ${barra(segmenti('copione', parte, [['mancano', `Con script · ${gruppi.mancano.length}`], ['girati', `Girati · ${gruppi.girati.length}`], ['senza', `Senza script · ${gruppi.senza.length}`]], 'Cosa guardi'))}
+    ${barra(segmenti('copione', parte, [['mancano', `Con script · ${gruppi.mancano.length}`], ['girati', `Girati · ${gruppi.girati.length}`], ['senza', `Senza script · ${gruppi.senza.length}`]], 'Cosa guardi'), conScript.length ? '<button class="sc-btn bordo" data-act="esporta-script">Esporta</button>' : '')}
     ${gruppi[parte].map(c => { const o = ordine(c); const t = o !== ultimo ? `<h3 class="sc-ris-titolo">${titoli[o]}</h3>` : ''; ultimo = o; return t + rigaScript(c); }).join('') || vuoto(vuote[parte])}`;
 }
 
@@ -889,15 +898,19 @@ const VISTE = {
   feed:       ['Feed', vistaFeed],
   risultati:  ['Risultati', vistaRisultati],
   campagne:   ['Campagne', vistaCampagne],
-  impostazioni: ['Impostazioni', vistaImpostazioni],
+  impostazioni: ['Impostazioni', vistaImpostazioni],   // si apre dall'ingranaggio accanto a «Nuovo»
 };
-const SOLO_ADMIN = ['campagne', 'impostazioni'];
 
 // ── IMPOSTAZIONI ───────────────────────────────────────────────────────────
 function vistaImpostazioni() {
   if (!ui.impostazioniLette) return vuoto('Carico le impostazioni…');
   const quanti = {};
   contenuti.forEach(c => { const k = L.categoriaDi(c); quanti[k] = (quanti[k] || 0) + 1; });
+  const P = L.PREF;
+  const righe = (chiave, titolo, nota, valori) => `<div class="sc-card sc-impo">
+    <h3>${titolo}</h3><p class="sc-nota">${nota} Uno per riga.</p>
+    <textarea id="impo-${chiave}" data-impo="${chiave}" rows="${Math.max(valori.length + 1, 4)}" aria-label="${titolo}">${esc(valori.join('\n'))}</textarea>
+  </div>`;
   return `<div class="sc-card sc-impo">
     <h3>Categorie dei contenuti</h3>
     <p class="sc-nota">Cambia un nome e premi Invio: i contenuti di quella categoria lo seguono. Tocca il pallino per cambiare colore.</p>
@@ -911,7 +924,22 @@ function vistaImpostazioni() {
       <input class="sc-filtro" id="nome-categoria" value="${esc(ui.categoriaDaAggiungere)}" maxlength="30" placeholder="Nuova categoria" aria-label="Nuova categoria" autocomplete="off">
       <button class="sc-btn" type="submit">Aggiungi</button>
     </form>
-  </div>`;
+  </div>
+  <div class="sc-card sc-impo">
+    <h3>Nuovi contenuti</h3>
+    <p class="sc-nota">Con cosa nasce ogni nuovo contenuto. Quelli già creati non cambiano.</p>
+    <label class="sc-impo-riga"><span>Ora di pubblicazione</span><input class="sc-filtro" type="time" id="impo-ora" data-impo="ora" value="${esc(P.ora)}"></label>
+    <div class="sc-impo-riga sc-impo-caselle"><span>Dove esce</span>
+      ${Object.entries(L.PIATTAFORME).map(([id, x]) => `<label><input type="checkbox" id="impo-pf-${id}" data-impo="piattaforme" value="${id}" ${P.piattaforme.includes(id) ? 'checked' : ''}> ${x.nome}</label>`).join('')}
+    </div>
+  </div>
+  <div class="sc-card sc-impo">
+    <h3>Firma e hashtag</h3>
+    <p class="sc-nota">Un testo fisso (contatti, sito, hashtag) da aggiungere alla didascalia con un tocco, nel passo Contenuto.</p>
+    <textarea id="impo-firma" data-impo="firma" rows="4" aria-label="Firma e hashtag">${esc(P.firma)}</textarea>
+  </div>
+  ${righe('fattibilita', 'Quando si può girare', 'Le scelte che trovi nel passo Idea.', L.FATTIBILITA)}
+  ${righe('tag', 'Tag delle scene', 'I suggerimenti che compaiono scrivendo lo script.', L.TAG_SCENA)}`;
 }
 
 // Salva e ridisegna; con null (nome vuoto o doppio) avvisa e rimette quello di prima.
@@ -922,8 +950,9 @@ async function salvaCategorie(nuove, messaggio) {
 }
 
 function disegna() {
-  $('sc-tabs').innerHTML = Object.entries(VISTE).filter(([id]) => !SOLO_ADMIN.includes(id) || admin()).map(([id, [nome]]) =>
+  $('sc-tabs').innerHTML = Object.entries(VISTE).filter(([id]) => id !== 'impostazioni' && (id !== 'campagne' || admin())).map(([id, [nome]]) =>
     `<button class="sc-tab ${ui.vista === id ? 'attivo' : ''}" data-act="vai" data-vista="${id}" aria-pressed="${ui.vista === id}">${nome}</button>`).join('');
+  $('sc-impostazioni').classList.toggle('attivo', ui.vista === 'impostazioni');
   if (!ui.caricato) return;
   // Ridisegnando, i telefoni restano scorsi dov'erano.
   const scorsi = new Map([...document.querySelectorAll('[data-scorri]')].map(el => [el.dataset.scorri, el.scrollTop]));
@@ -937,7 +966,7 @@ function disegna() {
 }
 
 // ── Scheda contenuto ───────────────────────────────────────────────────────
-const NUOVO = () => ({ titolo: '', stato: 'idea', data: '', ora: '20:00', formato: 'Reel', pilastro: '', fattibilita: '', chi: '', didascalia: '', copertinaTesto: '', video: '', nota: '', copione: '', invito: '', scene: [], metriche: {}, piattaforme: ['instagram'], tipo: 'reel', testi: {}, programmati: {} });
+const NUOVO = () => ({ titolo: '', stato: 'idea', data: '', ora: L.PREF.ora, formato: 'Reel', pilastro: '', fattibilita: '', chi: '', didascalia: '', copertinaTesto: '', video: '', nota: '', copione: '', invito: '', scene: [], metriche: {}, piattaforme: [...L.PREF.piattaforme], tipo: 'reel', testi: {}, programmati: {} });
 
 function apriScheda(id, preset) {
   const c = id ? trova(id) : null;
@@ -1258,6 +1287,16 @@ const AZIONI = {
     if (!confirm(`Eliminare la categoria «${nome}»?${n ? ` I suoi contenuti (${n}) restano, senza categoria.` : ''}`)) return;
     salvaCategorie(L.cambiaCategoria(extra.impostazioni, nome, ''), 'Categoria eliminata');
   },
+  'esporta': el => esporta([trova(el.dataset.id)].filter(Boolean)),
+  'esporta-scheda': () => esporta([{ ...scheda.bozza, id: scheda.id }]),
+  'esporta-elenco': () => esporta(cercatiMiei().filter(c => c.esito !== 'scartata' && (ui.categoria === null || L.categoriaDi(c) === ui.categoria)).sort(perData)),
+  'esporta-script': () => esporta(miei().filter(c => c.stato !== 'pubblicato' && L.scritte(c).length).sort(perData)),
+  'aggiungi-firma': () => {
+    const b = scheda.bozza;
+    if ((b.didascalia || '').includes(L.PREF.firma)) return toast('La firma c\'è già');
+    b.didascalia = [(b.didascalia || '').trim(), L.PREF.firma].filter(Boolean).join('\n\n');
+    ridisegnaScheda(); programmaSalvataggio();
+  },
   'filtro-cat': el => { ui.categoria = el.dataset.cat ?? null; },
   'programma-uscita': () => {
     const b = scheda.bozza;
@@ -1488,6 +1527,17 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.impo) {
+    const chiave = t.dataset.impo;
+    if (!admin() || !ui.impostazioniLette) return;
+    let valore = t.value.trim();
+    if (chiave === 'piattaforme') {
+      valore = [...document.querySelectorAll('[data-impo="piattaforme"]:checked')].map(x => x.value);
+      if (!valore.length) { toast('Almeno una piattaforma serve', true); return disegna(); }
+    }
+    if (chiave === 'fattibilita' || chiave === 'tag') valore = [...new Set(valore.split('\n').map(x => x.trim()).filter(Boolean))];
+    return prova(() => dati.salvaImpostazioni({ ...extra.impostazioni, [chiave]: valore }), 'Impostazioni salvate');
+  }
   if (t.dataset.categoria !== undefined) {
     const vecchio = t.dataset.categoria, nuovo = t.value.trim();
     if (nuovo === vecchio) return;
@@ -1537,7 +1587,7 @@ document.addEventListener('change', async e => {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && scheda && e.target.dataset?.rif) { e.preventDefault(); return aggiungiRiferimento(); }
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (scheda) chiudiScheda();
   else if (ui.giro) AZIONI['chiudi-giro']();
 });
@@ -1666,6 +1716,7 @@ async function avvia() {
   if (!sessione.abilitato) { $('no-access-screen').classList.remove('hidden'); return caricato(); }
   $('sc-prova').hidden = !DEMO;
   $('sc-menu').hidden = !admin();
+  $('sc-impostazioni').hidden = !admin();
   disegna();
   try {
     dati = await apriDati();
@@ -1679,7 +1730,7 @@ async function avvia() {
         caricato();
       },
       (mappa, p, s, c, x) => { copertine = mappa; datiProfilo = p || {}; storico = s || {}; campagne = c || null; extra = x || {};
-        L.impostaCategorie(extra.impostazioni);
+        L.applicaImpostazioni(extra.impostazioni);
         ui.impostazioniLette = true;
         // Una categoria rinominata o eliminata non resta scelta nei filtri.
         if (ui.categoria && !L.PILASTRI.includes(ui.categoria)) ui.categoria = null;

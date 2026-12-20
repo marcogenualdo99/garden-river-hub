@@ -693,3 +693,35 @@ button.sc-nome-ads strong { color: var(--green-700); }
 .sc-impo-riga .sc-filtro { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
 .sc-impo-riga small { flex-shrink: 0; width: 84px; font-size: 12px; color: var(--gray-500); }
 .sc-impo-colore { flex-shrink: 0; width: 30px; height: 30px; padding: 0; border: 2px solid currentColor; border-radius: 999px; cursor: pointer; }
+/* Esportazione */
+.sc-esporta { margin: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 20px; border: 0; border-radius: var(--radius-sm); font-family: var(--font); color: var(--gray-900); }
+.sc-esporta::backdrop { background: rgba(0,0,0,.45); }
+.sc-esporta h3 { margin: 0 0 10px; font-size: 17px; }
+.sc-esporta label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.sc-esporta input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--green-700); }
+.sc-esporta-testa { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.sc-esporta-elenco { max-height: 34dvh; overflow-y: auto; border-block: 1px solid var(--gray-100); margin: 8px 0; }
+.sc-esporta-parti { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 14px; }
+.sc-esporta .sc-azioni { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sc-esporta .sc-btn:disabled { opacity: .5; cursor: default; }
+#sc-stampa { display: none; }
+@media print {
+  body.sc-in-stampa, html:has(body.sc-in-stampa) { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body.sc-in-stampa > * { display: none !important; }
+  body.sc-in-stampa > #sc-stampa { display: block !important; font-family: var(--font); color: #000; }
+  #sc-stampa article + article { break-before: page; }
+  #sc-stampa img { float: right; width: 45mm; margin: 0 0 8mm 8mm; }
+  #sc-stampa h1 { font-size: 18pt; margin: 0 0 4mm; }
+  #sc-stampa h2 { font-size: 12pt; margin: 6mm 0 2mm; break-after: avoid; }
+  #sc-stampa p { font-size: 11pt; line-height: 1.45; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #sc-stampa .dettagli { color: #444; }
+}
+.sc-ingranaggio { width: 40px; height: 40px; flex-shrink: 0; border: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: none; color: var(--gray-700); cursor: pointer; }
+.sc-ingranaggio[hidden] { display: none; }
+.sc-ingranaggio:hover { background: var(--gray-100); }
+.sc-ingranaggio.attivo { background: var(--green-700); color: var(--white); }
+.sc-impo + .sc-impo { margin-top: 14px; }
+.sc-impo textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); font-family: var(--font); font-size: 16px; color: var(--gray-900); resize: vertical; }
+.sc-impo-riga > span { width: 150px; flex-shrink: 0; font-size: 14px; font-weight: 700; }
+.sc-impo-caselle { flex-wrap: wrap; }
+.sc-impo-caselle label { display: flex; align-items: center; gap: 6px; min-height: 36px; font-size: 14px; }

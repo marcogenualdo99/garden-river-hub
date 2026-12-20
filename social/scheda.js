@@ -1,8 +1,8 @@
 // La scheda di un contenuto, in quattro passi: Idea, Script, Contenuto, Pubblica.
 // Si vede un passo alla volta. Solo HTML: salvataggio e comandi stanno in social.js.
-import * as L from './logica.js?v=63';
-import * as A from './analisi.js?v=63';
-import { sceltaIngrediente } from './analisi-viste.js?v=63';
+import * as L from './logica.js?v=65';
+import * as A from './analisi.js?v=65';
+import { sceltaIngrediente } from './analisi-viste.js?v=65';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -108,6 +108,7 @@ function contenuto(b, copertina, aperte, admin, anteprima) {
         </div>
       </div>
       ${area('didascalia', 'Testo (didascalia)', b.didascalia, 7, 'Il testo che accompagna il video')}
+      ${L.PREF.firma ? '<div class="sc-campo intero"><button type="button" class="sc-link" data-act="aggiungi-firma">Aggiungi firma e hashtag</button></div>' : ''}
     </div>
     ${altre.length ? chiudibile('testi', 'Testo diverso per ' + altre.map(p => L.PIATTAFORME[p].nome).join(' e '), aperte, `<div class="sc-form">${altre.map(p => `<label class="sc-campo intero"><span>${L.PIATTAFORME[p].nome}</span>
       <textarea data-testo="${p}" rows="3" placeholder="Vuoto = usa la didascalia">${esc((b.testi || {})[p])}</textarea></label>`).join('')}</div>`) : ''}

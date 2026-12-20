@@ -22,8 +22,12 @@ export const CATEGORIE_VECCHIE = { 'Prenotazioni e offerte': 'Promozioni', 'Mome
 const predefinite = () => PREDEFINITE.map((nome, colore) => ({ nome, colore }));
 const leggi = imp => ({ categorie: (imp && imp.categorie) || predefinite(), rinomi: (imp && imp.rinomi) || {} });
 let attuali = leggi();
-export function impostaCategorie(imp) {
+export function applicaImpostazioni(imp) {
   attuali = leggi(imp);
+  const v = imp || {};
+  FATTIBILITA.splice(0, FATTIBILITA.length, ...(v.fattibilita || FATTIBILITA_BASE));
+  TAG_SCENA.splice(0, TAG_SCENA.length, ...(v.tag || TAG_BASE));
+  PREF = { ora: v.ora || PREF_BASE.ora, piattaforme: v.piattaforme?.length ? v.piattaforme : PREF_BASE.piattaforme, firma: v.firma || '' };
   PILASTRI.splice(0, PILASTRI.length, ...attuali.categorie.map(x => x.nome));
 }
 export const coloreDi = nome => (attuali.categorie.find(x => x.nome === nome) || { colore: -1 }).colore;
@@ -39,7 +43,7 @@ export function aggiungiCategoria(imp, nome) {
   const usi = Array.from({ length: NUMERO_COLORI }, (_, i) => categorie.filter(x => x.colore === i).length);
   const r = { ...rinomi };
   delete r[nome];
-  return { categorie: [...categorie, { nome, colore: usi.indexOf(Math.min(...usi)) }], rinomi: r };
+  return { ...imp, categorie: [...categorie, { nome, colore: usi.indexOf(Math.min(...usi)) }], rinomi: r };
 }
 // nuovo = '' elimina la categoria.
 export function cambiaCategoria(imp, vecchio, nuovo) {
@@ -51,15 +55,20 @@ export function cambiaCategoria(imp, vecchio, nuovo) {
   Object.keys(r).forEach(k => { if (r[k] === vecchio) r[k] = nuovo; });
   r[vecchio] = nuovo;
   return {
+    ...imp,
     categorie: nuovo ? categorie.map(x => x.nome === vecchio ? { ...x, nome: nuovo } : x) : categorie.filter(x => x.nome !== vecchio),
     rinomi: r,
   };
 }
 export function coloraCategoria(imp, nome) {
   const { categorie, rinomi } = leggi(imp);
-  return { categorie: categorie.map(x => x.nome === nome ? { ...x, colore: (x.colore + 1) % NUMERO_COLORI } : x), rinomi };
+  return { ...imp, categorie: categorie.map(x => x.nome === nome ? { ...x, colore: (x.colore + 1) % NUMERO_COLORI } : x), rinomi };
 }
-export const FATTIBILITA = ['Ora · staff nel villaggio vuoto', "Ora · archivio dell'estate", 'Ora · sul territorio', "All'apertura", 'In piena estate'];
+const FATTIBILITA_BASE = ['Ora · staff nel villaggio vuoto', "Ora · archivio dell'estate", 'Ora · sul territorio', "All'apertura", 'In piena estate'];
+export const FATTIBILITA = [...FATTIBILITA_BASE];
+// Valori con cui nasce un contenuto e il testo fisso da aggiungere alla didascalia.
+const PREF_BASE = { ora: '20:00', piattaforme: ['instagram'], firma: '' };
+export let PREF = { ...PREF_BASE };
 
 // Piattaforme e formati. I limiti di testo e i tagli sono indicativi: ogni app li
 // cambia nel tempo e secondo lo schermo.
@@ -203,7 +212,8 @@ export function nomeSettimana(lunedi) {
 }
 
 // Etichette suggerite per le scene (se ne può scrivere anche una propria).
-export const TAG_SCENA = ['HOOK', 'SVILUPPO', 'DETTAGLIO', 'TRANSIZIONE', 'PROVA', 'CTA', 'CHIUSURA'];
+const TAG_BASE = ['HOOK', 'SVILUPPO', 'DETTAGLIO', 'TRANSIZIONE', 'PROVA', 'CTA', 'CHIUSURA'];
+export const TAG_SCENA = [...TAG_BASE];
 export const tagDi = s => String(s.tag || '').trim().toUpperCase();
 
 // Scene in cui c'è già scritto qualcosa.
