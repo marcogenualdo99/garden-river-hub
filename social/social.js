@@ -1075,7 +1075,7 @@ function anteprimaScheda() {
   const mappa = new Map(copertine);
   if (scheda.copertina) mappa.set(id, scheda.copertina); else mappa.delete(id);
   const opzioni = { profilo: datiProfilo, copertine: mappa, scelto: id, pulito: false, bio: false, altro: ui.altro, zone: !!scheda.zone,
-    video: videoProva.get(id) || b.uscita?.video || '' };
+    video: videoProva.get(id) || b.uscita?.anteprima || b.uscita?.video || '' };
   const altri = miei().filter(x => x.id !== id && x.data && L.piattaformeDi(x).includes(canale))
     .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
   const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
@@ -1222,6 +1222,53 @@ const durataDi = file => new Promise(ok => {
   v.src = url;
 });
 
+// Copia leggera per l'anteprima (max 540 px, circa 1 Mbit/s, senza audio): si registra riproducendo il video,
+// quindi dura quanto il video stesso. Se il browser non sa farlo si resta sull'originale.
+function riduciVideo(file) {
+  return new Promise((ok, ko) => {
+    const tipo = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+    if (!tipo || !HTMLCanvasElement.prototype.captureStream) return ko(new Error('non supportato'));
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.src = url;
+    const fine = (e, blob) => { URL.revokeObjectURL(url); e ? ko(e) : ok(blob); };
+    v.onerror = () => fine(new Error('video non leggibile'));
+    v.onloadedmetadata = async () => {
+      try {
+        const k = Math.min(1, 540 / Math.min(v.videoWidth, v.videoHeight));
+        const tela = document.createElement('canvas');
+        tela.width = Math.round(v.videoWidth * k / 2) * 2; tela.height = Math.round(v.videoHeight * k / 2) * 2;
+        const g = tela.getContext('2d');
+        const rec = new MediaRecorder(tela.captureStream(30), { mimeType: tipo, videoBitsPerSecond: 1000000 });
+        const pezzi = [];
+        rec.ondataavailable = e => e.data.size && pezzi.push(e.data);
+        rec.onstop = () => fine(null, new Blob(pezzi, { type: tipo }));
+        const disegna = () => { g.drawImage(v, 0, 0, tela.width, tela.height); if (!v.ended) requestAnimationFrame(disegna); };
+        v.onended = () => rec.stop();
+        rec.start(500);
+        await v.play();
+        disegna();
+      } catch (e) { fine(e); }
+    };
+  });
+}
+
+async function creaAnteprimaLeggera(s, file) {
+  try {
+    const nota = $('sc-caricamento');
+    if (nota) nota.textContent = "Preparo l'anteprima leggera…";
+    const blob = await riduciVideo(file);
+    const anteprima = await dati.caricaAnteprima(s.id, blob);
+    if (!s.bozza.uscita) return;
+    s.bozza.uscita = { ...s.bozza.uscita, anteprima };
+    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: s.bozza.uscita });
+  } catch (e) {
+    console.warn('anteprima leggera non creata', e);
+    const nota = $('sc-caricamento');
+    if (nota && scheda === s) nota.textContent = s.bozza.uscita?.nome || '';
+  }
+}
+
 async function caricaUscita(file) {
   const s = scheda;
   if (!/^video\/(mp4|quicktime)$/.test(file.type)) return toast('Serve un video MP4 o MOV', true);
@@ -1238,6 +1285,7 @@ async function caricaUscita(file) {
     if (durata) s.bozza.ingredienti = { ...s.bozza.ingredienti, durata };
     if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato, stato: s.bozza.stato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
     toast('Video caricato');
+    creaAnteprimaLeggera(s, file);
   } catch (e) {
     console.error(e);
     toast('Video non caricato: ' + (e.code || e.message), true);

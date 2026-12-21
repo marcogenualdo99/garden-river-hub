@@ -47,6 +47,7 @@ async function memoria() {
     async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
     async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico, campagne, extra); avvisa(); },
     async caricaVideo(id, file, avanzamento) { avanzamento(100); return { video: URL.createObjectURL(file), nome: file.name }; },
+    async caricaAnteprima(id, blob) { return URL.createObjectURL(blob); },
     async importa(lista, immagini = [], nuovoProfilo) {
       const n = { contenuti: 0, immagini: 0 };
       lista.forEach(({ id, ...d }) => { if (!contenuti.has(id)) { contenuti.set(id, d); n.contenuti++; } });
@@ -108,6 +109,14 @@ async function firestore() {
       await new Promise((ok, ko) => invio.on('state_changed',
         s => avanzamento(Math.round(s.bytesTransferred / s.totalBytes * 100)), ko, ok));
       return { video: await st.getDownloadURL(dove), nome: file.name };
+    },
+    // Copia leggera del video, solo per l'anteprima nella scheda: l'originale resta quello pubblicato.
+    async caricaAnteprima(id, blob) {
+      const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js');
+      const tipo = blob.type.split(';')[0] || 'video/mp4';
+      const dove = st.ref(st.getStorage(app), `social_video/${id}_anteprima_${Date.now()}.${tipo.includes('webm') ? 'webm' : 'mp4'}`);
+      await st.uploadBytes(dove, blob, { contentType: tipo });
+      return st.getDownloadURL(dove);
     },
     // Aggiunge solo ciò che manca: non sovrascrive mai il lavoro già fatto.
     async importa(lista, immagini = [], profilo) {
