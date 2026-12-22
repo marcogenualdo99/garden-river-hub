@@ -37,6 +37,9 @@ service firebase.storage {
         && request.auth.token.ruolo == 'admin'
         && request.resource.size < 300 * 1024 * 1024
         && request.resource.contentType.matches('video/.*');
+      // Eliminando un contenuto (o cambiando video) i file si cancellano davvero.
+      allow delete: if request.auth != null && request.auth.token.operatore == true
+        && request.auth.token.ruolo == 'admin';
     }
   }
 }

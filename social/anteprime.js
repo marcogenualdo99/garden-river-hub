@@ -86,8 +86,9 @@ export function posizioni(canale, tipo) {
 }
 
 function media(c, o, id, conVideo) {
-  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" autoplay muted loop playsinline preload="auto"></video>`;
   const img = o.copertine.get(id);
+  // La copertina fa da fermo immagine finché il video carica: mai uno schermo nero.
+  if (conVideo && o.video) return `<video class="foto" src="${esc(o.video)}" ${img ? `poster="${esc(img)}"` : ''} ${o.riserva && o.riserva !== o.video ? `data-riserva="${esc(o.riserva)}"` : ''} autoplay muted loop playsinline preload="auto"></video>`;
   return img ? `<img class="foto" src="${esc(img)}" alt="">`
     : `<span class="foto senza">${esc(c.copertinaTesto || c.titolo || 'Senza titolo')}</span>`;
 }
@@ -329,8 +330,44 @@ const comandiVideo = `<div class="video-comandi">
 const minuti = s => Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
 const videoDi = el => el.closest('.video-con-comandi')?.querySelector('video');
 
+// Ridisegnando si riusa lo stesso <video>: ricrearlo lo farebbe ricaricare da capo
+// (schermo nero a ogni modifica). Spostato nello stesso istante, continua a suonare.
+// Quelli che non servono più si svuotano, o continuano a scaricare in memoria.
+export function tenendoIVideo(radice, disegno) {
+  const prima = [...radice.querySelectorAll('video')];
+  disegno();
+  radice.querySelectorAll('video').forEach(nuovo => {
+    const src = nuovo.getAttribute('src');
+    const i = prima.findIndex(v => (v.dataset.origine || v.getAttribute('src')) === src);
+    if (i < 0) return;
+    const [vecchio] = prima.splice(i, 1);
+    const poster = nuovo.getAttribute('poster');
+    if (poster && vecchio.getAttribute('poster') !== poster) vecchio.setAttribute('poster', poster);
+    nuovo.removeAttribute('src'); nuovo.load();
+    nuovo.replaceWith(vecchio);
+    allinea(vecchio);
+  });
+  prima.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+}
+
+// Sopra il video: la rotellina mentre carica, l'avviso se il browser non lo legge.
+function stato(v) {
+  const rotto = !!v.error || (v.readyState >= 1 && !v.videoWidth);
+  // La copia leggera non va: si passa all'originale.
+  if (rotto && v.dataset.riserva) {
+    v.dataset.origine = v.getAttribute('src');
+    v.src = v.dataset.riserva;
+    delete v.dataset.riserva;
+    v.play().catch(() => {});
+    return;
+  }
+  v.parentElement?.classList.toggle('video-rotto', rotto);
+  v.parentElement?.classList.toggle('video-attesa', !rotto && v.readyState < 3);
+}
+
 // La barra segue il video: cosa mostra dipende solo dallo stato di quest'ultimo.
 function allinea(v) {
+  stato(v);
   const barra = v.closest('.video-con-comandi')?.querySelector('.video-comandi');
   if (!barra) return;
   const q = n => barra.querySelector(`[data-video="${n}"]`);
@@ -355,7 +392,7 @@ if (typeof document !== 'undefined') {
     const el = e.target.closest('[data-video], .video-con-comandi video');
     const v = el && videoDi(el);
     if (!v) return;
-    if (el === v || el.dataset.video === 'play') v.paused ? v.play() : v.pause();
+    if (el === v || el.dataset.video === 'play') v.paused ? v.play().catch(() => {}) : v.pause();
     else if (el.dataset.video === 'audio') v.muted = !v.muted;
   });
   document.addEventListener('input', e => {
@@ -368,7 +405,7 @@ if (typeof document !== 'undefined') {
     }
   });
   // Gli eventi dei video non risalgono: si ascoltano in cattura.
-  ['loadedmetadata', 'timeupdate', 'play', 'pause', 'volumechange', 'seeked'].forEach(tipo =>
+  ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'error', 'timeupdate', 'play', 'pause', 'volumechange', 'seeked'].forEach(tipo =>
     document.addEventListener(tipo, e => { if (e.target.tagName === 'VIDEO') allinea(e.target); }, true));
 }
 

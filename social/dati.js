@@ -13,6 +13,9 @@ export const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname)
 
 export const nuovoId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+// I file di un contenuto in Storage: social_video/<id>_<quando>.mp4 e <id>_anteprima_<quando>.…
+export const fileDi = (id, nome) => nome.startsWith(id + '_') && /^(anteprima_)?\d+\.(mp4|mov|webm)$/.test(nome.slice(id.length + 1));
+
 async function memoria() {
   const contenuti = new Map();
   const copertine = new Map();
@@ -44,6 +47,7 @@ async function memoria() {
     },
     async salva(id, campi) { contenuti.set(id, { ...contenuti.get(id), ...structuredClone(campi) }); avvisa(); },
     async crea(dati, id = nuovoId()) { contenuti.set(id, structuredClone(dati)); avvisa(); return id; },
+    async pulisciVideo() {},
     async elimina(id) { contenuti.delete(id); copertine.delete(id); avvisa(); },
     async copertina(id, img) { img ? copertine.set(id, img) : copertine.delete(id); suI(copertine, profilo, storico, campagne, extra); avvisa(); },
     async caricaVideo(id, file, avanzamento) { avanzamento(100); return { video: URL.createObjectURL(file), nome: file.name }; },
@@ -98,7 +102,18 @@ async function firestore() {
     listaConfronto: nomi => fs.setDoc(rifImg('_confronto_lista'), { nomi }),
     salvaImpostazioni: imp => fs.setDoc(rifImg('_impostazioni'), imp),
     async crea(dati, id = nuovoId()) { await fs.setDoc(rif(id), dati); return id; },
-    async elimina(id) { await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
+    // Prima i file: se non si cancellano il contenuto resta, e si può riprovare.
+    async elimina(id) { await this.pulisciVideo(id); await fs.deleteDoc(rif(id)); await fs.deleteDoc(rifImg(id)); },
+    // Toglie dallo Storage i file del contenuto, tranne quelli ancora in uso (`tenere`, indirizzi).
+    // Si cerca per nome: così spariscono anche i resti di video sostituiti.
+    async pulisciVideo(id, tenere = []) {
+      const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js');
+      const deposito = st.getStorage(app);
+      const inUso = new Set(tenere.filter(Boolean).map(url => st.ref(deposito, url).fullPath));
+      const { items } = await st.listAll(st.ref(deposito, 'social_video'));
+      await Promise.all(items.filter(f => fileDi(id, f.name) && !inUso.has(f.fullPath))
+        .map(f => st.deleteObject(f).catch(e => { if (e.code !== 'storage/object-not-found') throw e; })));
+    },
     copertina: (id, img) => img ? fs.setDoc(rifImg(id), { img }) : fs.deleteDoc(rifImg(id)),
     // Il video per la pubblicazione automatica: lo scrive solo un amministratore
     // (regole Storage), Meta lo scarica dall'indirizzo con il suo codice.

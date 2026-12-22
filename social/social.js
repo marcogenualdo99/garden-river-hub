@@ -4,8 +4,8 @@ import * as L from './logica.js?v=65';
 import * as S from './scheda.js?v=65';
 import * as A from './analisi.js?v=65';
 import * as V from './analisi-viste.js?v=65';
-import { apriDati, nuovoId, DEMO } from './dati.js?v=65';
-import { anteprima, posizioni, profilo, ZONE_HTML } from './anteprime.js?v=65';
+import { apriDati, nuovoId, DEMO } from './dati.js?v=68';
+import { anteprima, posizioni, profilo, tenendoIVideo, ZONE_HTML } from './anteprime.js?v=67';
 import { apriEsporta } from './esporta.js?v=66';
 
 const HUB_URL = '../';
@@ -46,6 +46,7 @@ const ui = {
   caricato: false,
 };
 let scheda = null;     // { id|null, bozza, base (ultima versione dal server), aperte, copertina }
+const eliminati = new Set();   // caricamenti ancora in corso non devono ricreare file
 const videoProva = new Map();   // id → video scelto dal dispositivo, solo per l'anteprima (non si carica)
 
 const trova = id => contenuti.find(c => c.id === id);
@@ -958,9 +959,11 @@ function disegna() {
   const scorsi = new Map([...document.querySelectorAll('[data-scorri]')].map(el => [el.dataset.scorri, el.scrollTop]));
   const importa = admin() ? `<button class="sc-btn bordo" data-act="importa">Importa da file</button>` : '';
   const attivo = document.activeElement?.closest('#sc-corpo') ? document.activeElement.id : '';
-  $('sc-corpo').innerHTML = contenuti.length || ui.vista === 'impostazioni'
-    ? VISTE[ui.vista][1]()
-    : vuoto(`Non c'è ancora nessun contenuto.<div class="sc-azioni centro"><button class="sc-btn" data-act="nuovo">Nuovo contenuto</button>${importa}</div>`);
+  tenendoIVideo($('sc-corpo'), () => {
+    $('sc-corpo').innerHTML = contenuti.length || ui.vista === 'impostazioni'
+      ? VISTE[ui.vista][1]()
+      : vuoto(`Non c'è ancora nessun contenuto.<div class="sc-azioni centro"><button class="sc-btn" data-act="nuovo">Nuovo contenuto</button>${importa}</div>`);
+  });
   document.querySelectorAll('[data-scorri]').forEach(el => { el.scrollTop = scorsi.get(el.dataset.scorri) || 0; });
   if (attivo) $(attivo)?.focus();
 }
@@ -1075,7 +1078,7 @@ function anteprimaScheda() {
   const mappa = new Map(copertine);
   if (scheda.copertina) mappa.set(id, scheda.copertina); else mappa.delete(id);
   const opzioni = { profilo: datiProfilo, copertine: mappa, scelto: id, pulito: false, bio: false, altro: ui.altro, zone: !!scheda.zone,
-    video: videoProva.get(id) || b.uscita?.anteprima || b.uscita?.video || '' };
+    video: videoProva.get(id) || b.uscita?.leggera || b.uscita?.video || '', riserva: videoProva.get(id) || b.uscita?.video || '' };
   const altri = miei().filter(x => x.id !== id && x.data && L.piattaformeDi(x).includes(canale))
     .sort((x, y) => (y.data + (y.ora || '')).localeCompare(x.data + (x.ora || '')));
   const vista = posizione === 'profilo' ? profilo(canale, [c, ...altri].slice(0, 36), opzioni) : anteprima(c, canale, posizione, opzioni);
@@ -1105,24 +1108,12 @@ function commutaZone(si) {
 }
 
 let timerAnteprima = null;
-// Ridisegnando, il video riprende da dov'era e con l'audio com'era.
-function tenendoIlVideo(disegno) {
-  const prima = $('scheda-corpo').querySelector('video');
-  const stato = prima && { src: prima.src, t: prima.currentTime, muto: prima.muted, volume: prima.volume, fermo: prima.paused };
-  disegno();
-  const v = $('scheda-corpo').querySelector('video');
-  if (!v || !stato || v.src !== stato.src) return;
-  v.muted = stato.muto; v.volume = stato.volume;
-  if (stato.fermo) v.removeAttribute('autoplay');   // altrimenti riparte da solo
-  v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(stato.t, 0.01); }, { once: true });   // anche da fermo mostra il fotogramma
-}
-
 function aggiornaAnteprima(attesa = 0) {
   clearTimeout(timerAnteprima);
   timerAnteprima = setTimeout(() => {
     const el = $('sc-ante');
     if (!el || !scheda) return;
-    tenendoIlVideo(() => { el.innerHTML = anteprimaScheda(); });
+    tenendoIVideo(el, () => { el.innerHTML = anteprimaScheda(); });
     adattaAnteprima();
   }, attesa);
 }
@@ -1149,7 +1140,9 @@ function disegnaScheda() {
   $('scheda-fasi').innerHTML = S.fasi(b, scheda.passo);
   if (document.activeElement !== $('scheda-titolo')) $('scheda-titolo').value = b.titolo || '';
   const diagnosi = V.bloccoDiagnosi(A.diagnosi({ ...b, id: scheda.id }, contenuti, oggi()));
-  $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), { diagnosi, anteprima: scheda.passo === 2 ? anteprimaScheda() : '', link: scheda.link });
+  tenendoIVideo($('scheda-corpo'), () => {
+    $('scheda-corpo').innerHTML = S.corpo(b, scheda.copertina, scheda.aperte, scheda.passo, admin(), { diagnosi, anteprima: scheda.passo === 2 ? anteprimaScheda() : '', link: scheda.link });
+  });
   $('scheda-avanza').innerHTML = S.avanzamento(b);
   $('scheda-elimina').hidden = !(scheda.id && admin());
   $('scheda-scarta').hidden = !(scheda.id && ['idea', 'da_girare'].includes(b.stato) && b.esito !== 'scartata');
@@ -1164,7 +1157,7 @@ function ridisegnaScheda() {
   const chiave = el && ['campo', 'scena', 'k', 'testo', 'metrica', 'piattaforma', 'rif'].filter(k => el.dataset[k] !== undefined)
     .map(k => `[data-${k}="${el.dataset[k]}"]`).join('');
   const cursore = el?.selectionStart;
-  tenendoIlVideo(disegnaScheda);
+  disegnaScheda();
   corpo.scrollTop = y;
   const nuovo = chiave && corpo.querySelector(chiave);
   if (nuovo) {
@@ -1224,43 +1217,86 @@ const durataDi = file => new Promise(ok => {
 
 // Copia leggera per l'anteprima (max 540 px, circa 1 Mbit/s, senza audio): si registra riproducendo il video,
 // quindi dura quanto il video stesso. Se il browser non sa farlo si resta sull'originale.
+// Con la pagina in secondo piano il disegno si ferma: si mette in pausa anche la registrazione,
+// altrimenti la copia resta con un fermo immagine o nera.
 function riduciVideo(file) {
   return new Promise((ok, ko) => {
     const tipo = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
     if (!tipo || !HTMLCanvasElement.prototype.captureStream) return ko(new Error('non supportato'));
     const url = URL.createObjectURL(file);
     const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.src = url;
-    const fine = (e, blob) => { URL.revokeObjectURL(url); e ? ko(e) : ok(blob); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    let rec, guardia, finito = false, ultimo = -1, fermo = 0;
+    const visibile = () => {
+      if (!rec || finito) return;
+      if (document.hidden) { v.pause(); if (rec.state === 'recording') rec.pause(); return; }
+      if (rec.state === 'paused') rec.resume();
+      if (!v.ended) v.play().catch(fine);
+    };
+    function fine(e, blob) {
+      if (finito) return;
+      finito = true;
+      clearInterval(guardia);
+      document.removeEventListener('visibilitychange', visibile);
+      if (rec && rec.state !== 'inactive') rec.stop();
+      v.pause(); v.removeAttribute('src'); v.load();
+      URL.revokeObjectURL(url);
+      e ? ko(e) : ok(blob);
+    }
     v.onerror = () => fine(new Error('video non leggibile'));
-    v.onloadedmetadata = async () => {
+    // Si parte dal primo fotogramma già pronto, così la copia non inizia nera.
+    v.onloadeddata = async () => {
+      v.onloadeddata = null;
       try {
+        if (!v.videoWidth) throw new Error('video non leggibile');
         const k = Math.min(1, 540 / Math.min(v.videoWidth, v.videoHeight));
         const tela = document.createElement('canvas');
         tela.width = Math.round(v.videoWidth * k / 2) * 2; tela.height = Math.round(v.videoHeight * k / 2) * 2;
         const g = tela.getContext('2d');
-        const rec = new MediaRecorder(tela.captureStream(30), { mimeType: tipo, videoBitsPerSecond: 1000000 });
+        const disegna = () => { if (finito) return; g.drawImage(v, 0, 0, tela.width, tela.height); if (!v.ended) requestAnimationFrame(disegna); };
+        rec = new MediaRecorder(tela.captureStream(30), { mimeType: tipo, videoBitsPerSecond: 1000000 });
         const pezzi = [];
         rec.ondataavailable = e => e.data.size && pezzi.push(e.data);
         rec.onstop = () => fine(null, new Blob(pezzi, { type: tipo }));
-        const disegna = () => { g.drawImage(v, 0, 0, tela.width, tela.height); if (!v.ended) requestAnimationFrame(disegna); };
         v.onended = () => rec.stop();
-        rec.start(500);
-        await v.play();
         disegna();
+        rec.start(500);
+        document.addEventListener('visibilitychange', visibile);
+        // Se la riproduzione non avanza per 20 secondi si rinuncia: meglio l'originale che una copia bloccata.
+        guardia = setInterval(() => {
+          if (document.hidden) return;
+          fermo = v.currentTime === ultimo ? fermo + 1 : 0;
+          ultimo = v.currentTime;
+          if (fermo >= 20) fine(new Error('riproduzione bloccata'));
+        }, 1000);
+        if (document.hidden) visibile(); else await v.play();
       } catch (e) { fine(e); }
     };
   });
 }
 
+// Dopo un cambio di video si tolgono i file che nessuno usa più. Il video di una
+// pubblicazione programmata resta: Meta deve ancora scaricarlo.
+async function pulisciVecchi(id) {
+  const c = scheda?.id === id ? scheda.base : trova(id);
+  if (!c && !eliminati.has(id)) return;   // nel dubbio non si cancella niente
+  try {
+    await dati.pulisciVideo(id, c ? [c.uscita?.video, c.uscita?.leggera, c.programmazione?.video] : []);
+  } catch (e) { console.warn('vecchi file non tolti', e); }
+}
+
 async function creaAnteprimaLeggera(s, file) {
+  const originale = s.bozza.uscita?.video;
   try {
     const nota = $('sc-caricamento');
     if (nota) nota.textContent = "Preparo l'anteprima leggera…";
     const blob = await riduciVideo(file);
-    const anteprima = await dati.caricaAnteprima(s.id, blob);
-    if (!s.bozza.uscita) return;
-    s.bozza.uscita = { ...s.bozza.uscita, anteprima };
+    if (eliminati.has(s.id)) return;
+    const leggera = await dati.caricaAnteprima(s.id, blob);
+    // Nel frattempo il video è stato cambiato o il contenuto eliminato: la copia non serve più.
+    if (eliminati.has(s.id) || s.bozza.uscita?.video !== originale) return pulisciVecchi(s.id);
+    const { anteprima: vecchia, ...uscita } = s.bozza.uscita;
+    s.bozza.uscita = { ...uscita, leggera };
     if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: s.bozza.uscita });
   } catch (e) {
     console.warn('anteprima leggera non creata', e);
@@ -1278,12 +1314,15 @@ async function caricaUscita(file) {
   if (!s.id) return;
   try {
     const caricato = await dati.caricaVideo(s.id, file, p => { const el = $('sc-caricamento'); if (el) el.textContent = `Caricamento ${p}%`; });
+    if (eliminati.has(s.id)) return pulisciVecchi(s.id);   // eliminato mentre caricava
     s.bozza.uscita = caricato;
     // Con il video allegato il contenuto è pronto: la fase avanza da sola.
     if (['idea', 'da_girare'].includes(s.bozza.stato)) s.bozza.stato = 'pronto';
     const durata = A.fasciaDurata(await durataDi(file));
     if (durata) s.bozza.ingredienti = { ...s.bozza.ingredienti, durata };
-    if (scheda === s) { ridisegnaScheda(); salvaOra(); } else salva(s.id, { uscita: caricato, stato: s.bozza.stato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
+    if (scheda === s) { ridisegnaScheda(); await salvaOra(); } else await salva(s.id, { uscita: caricato, stato: s.bozza.stato, ...(durata ? { ingredienti: s.bozza.ingredienti } : {}) });
+    // Solo a salvataggio riuscito: altrimenti il contenuto punta ancora al video di prima.
+    if ((scheda === s ? s.base : trova(s.id))?.uscita?.video === caricato.video) await pulisciVecchi(s.id);
     toast('Video caricato');
     creaAnteprimaLeggera(s, file);
   } catch (e) {
@@ -1499,7 +1538,10 @@ const AZIONI = {
     clearTimeout(scheda.timer);
     scheda.base = structuredClone(scheda.bozza);
     chiudiScheda();
-    await prova(() => dati.elimina(id), 'Eliminato');
+    eliminati.add(id);
+    await prova(async () => {
+      try { await dati.elimina(id); } catch (e) { eliminati.delete(id); throw e; }
+    }, 'Eliminato');
   },
 };
 // Azioni che cambiano solo l'interfaccia: dopo vanno ridisegnate.

@@ -193,3 +193,8 @@ button.evidenza { cursor: pointer; }
 .video-comandi input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
 .video-comandi input::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 50%; background: #fff; }
 .tel video.foto { cursor: pointer; }
+
+/* Stato del video nell'anteprima */
+.tel .video-attesa::after { content: ''; position: absolute; left: 50%; top: 50%; z-index: 2; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: video-gira .8s linear infinite; pointer-events: none; }
+.tel .video-rotto::after { content: 'Questo browser non riesce a leggere il video. Riesportalo in MP4 (H.264).'; position: absolute; left: 12%; right: 12%; top: 40%; z-index: 2; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.8); color: #fff; font-size: 12px; line-height: 1.4; text-align: center; pointer-events: none; }
+@keyframes video-gira { to { transform: rotate(360deg); } }
