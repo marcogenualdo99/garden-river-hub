@@ -282,6 +282,13 @@ service cloud.firestore {
     // config/fiscalizzazione = { token, proxy_url } — lo legge l'app per
     // chiamare il proxy condiviso. Il token si imposta SOLO dalla console
     // (è un segreto): scrittura negata ai client.
+    // Mini sito "link in bio" (gardenhub.it/link/): la pagina è pubblica, quindi
+    // chiunque legge un documento per nome (non l'elenco). Scrive solo lo staff.
+    match /link_bio/{id} {
+      allow get: if true;
+      allow create, update, delete: if staff();
+    }
+
     match /config/{id} {
       allow read: if staff();
       allow write: if false;

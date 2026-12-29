@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garden River · Centro Vacanze a Marina di Altidona</title>
+<meta name="description" content="Piscine, spiaggia, animazione e natura nelle Marche. Preventivo, offerte e contatti del Garden River.">
+<meta name="theme-color" content="#053328">
+<meta property="og:title" content="Garden River · Centro Vacanze">
+<meta property="og:description" content="Il tuo angolo di paradiso immerso nella natura, a Marina di Altidona.">
+<meta property="og:image" content="https://gardenhub.it/link/img/hero1.jpg">
+<meta property="og:url" content="https://gardenhub.it/link/">
+<link rel="icon" href="img/logo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Figtree:wght@400;600;700;800&display=swap">
+<style>
+/* Valori copiati da assets/theme.css, così la pagina è autosufficiente. */
+:root{--green-900:#053328;--green-700:#095C48;--green-200:#CEDEDA;--gray-900:#111827;--gray-500:#6B7280;--gray-400:#9CA3AF;--gray-100:#F3F4F6;--gray-50:#F9FAFB;--orange:#F2702A;--orange-lt:#F5945F;--radius-sm:12px;--radius-lg:22px;--radius-xl:32px;--shadow-sm:0 2px 10px rgba(0,0,0,.07);--shadow:0 4px 20px rgba(0,0,0,.10);--shadow-lg:0 8px 36px rgba(0,0,0,.14);--font:'Figtree',-apple-system,sans-serif;--font-display:'Dela Gothic One',sans-serif;--grad-forest:linear-gradient(135deg,#053328 0%,#095C48 45%,#5F9588 100%);--grad-sun:linear-gradient(135deg,#F2702A 0%,#F5945F 100%)}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font);color:var(--gray-900);min-height:100vh;-webkit-font-smoothing:antialiased}
+/* Colori e font della Hub.
+   --arancio-testo: arancio scurito per le scritte bianche (contrasto oltre 4,5:1). */
+:root{--arancio-testo:#BF4F0C;--panna:#FBF6EC}
+body{background:var(--green-900);color:var(--green-900);padding-bottom:env(safe-area-inset-bottom)}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.page{overflow-x:clip;max-width:520px;margin:0 auto;background:var(--panna);min-height:100vh}
+.wrap{padding:0 16px 104px}
+
+.hero{position:relative;height:clamp(330px,46svh,420px);overflow:hidden;color:#fff;background:var(--green-900)}
+.slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.08);transition:opacity 1.2s,transform 6s linear}
+.slide.on{opacity:1;transform:scale(1)}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(5,51,40,.45) 0,transparent 30%,transparent 40%,rgba(5,51,40,.92))}
+.lang{position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top));right:12px;display:flex;gap:2px;background:rgba(5,51,40,.6);border-radius:999px;padding:2px}
+.lang button{width:44px;height:44px;border:0;border-radius:50%;background:none;color:#fff;font:800 12px var(--font);cursor:pointer}
+.lang button[aria-pressed=true]{background:#fff;color:var(--green-900)}
+.hero-txt{position:absolute;z-index:1;left:22px;right:22px;bottom:40px}
+.logo{width:64px;height:64px;border-radius:50%;background:#fff;margin-bottom:10px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+h1{font-family:var(--font-display);font-weight:400;font-size:40px;line-height:1.05;margin-bottom:6px}
+.hero p{font-size:16px;line-height:1.4;max-width:32ch}
+svg.wave{position:absolute;z-index:1;bottom:-1px;left:0;width:100%;height:28px;stroke:none;fill:var(--panna)}
+
+/* Pulsanti: uno solo arancione pieno (il preventivo). Testo verde scuro sull'arancio del marchio: contrasto oltre 4,5:1. */
+.primaria{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;margin-top:8px;padding:0 24px;border-radius:999px;background:var(--orange);color:var(--green-900);font-size:18px;font-weight:800;transition:transform .12s}
+.primaria:active{transform:scale(.97)}
+
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.sec{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 10px 6px 6px;border-radius:999px;background:#fff;color:var(--green-900);font-weight:800;font-size:14px;line-height:1.2;box-shadow:var(--shadow-sm);transition:transform .12s}
+.sec:active{transform:scale(.96)}
+.chip{display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;border-radius:50%;background:var(--green-700);color:#fff}
+
+.sera{display:block;margin-top:6px;margin-bottom:12px;padding:22px 20px;border-radius:var(--radius-lg);background:var(--green-900);color:#fff;position:relative;overflow:hidden;transition:transform .12s}
+.sera:active{transform:scale(.98)}
+.sera::before{content:"";position:absolute;right:-42px;top:-42px;width:140px;height:140px;border-radius:50%;background:var(--grad-sun)}
+.sera>span{display:block;position:relative}
+.sera .k{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--orange-lt);margin-bottom:8px}
+.sera h2{font:400 32px/1.1 var(--font-display);margin-bottom:8px;max-width:calc(100% - 60px)}
+.sera p{font-size:16px}
+.sera>i{position:absolute;right:18px;bottom:18px;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:#fff;color:var(--green-900)}
+
+.sez{margin:36px 4px 14px}
+.sez small{display:flex;align-items:center;gap:8px;font:800 12px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--arancio-testo);margin-bottom:6px}
+.sez small::before{content:"";width:22px;height:3px;border-radius:3px;background:var(--orange)}
+.sez span{display:block;font:400 28px/1.12 var(--font-display);color:var(--green-700)}
+/* I titoli entrano da destra verso sinistra quando arrivano sullo schermo. */
+.sez.attesa small,.sez.attesa span{opacity:0;transform:translateX(70px)}
+.sez small,.sez span{transition:transform .65s cubic-bezier(.2,.7,.2,1),opacity .5s}
+.sez span{transition-delay:.1s}
+.service-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.service-card{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;min-height:164px;padding:14px;border-radius:var(--radius-lg);background:var(--green-700);color:#fff;box-shadow:var(--shadow-sm);transition:transform .1s}
+.service-card{min-height:190px}
+.service-card.wide{grid-column:1/-1;min-height:220px}
+.service-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.service-card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,51,40,0) 25%,rgba(5,51,40,.9) 100%)}
+.service-card:active{transform:scale(.97)}
+.service-card h3,.service-card p{position:relative;z-index:1}
+.service-card h3{font-size:16px;font-weight:800}
+.service-card p{font-size:12px;line-height:1.35;margin-top:3px}
+
+/* Una giornata da noi: card verticali da sfogliare di lato, come le storie. */
+.giornata{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px;scroll-padding:16px;scrollbar-width:none}
+.giornata::-webkit-scrollbar{display:none}
+.momento{position:relative;flex:none;width:58%;max-width:250px;aspect-ratio:9/15;overflow:hidden;border-radius:var(--radius-lg);scroll-snap-align:start;color:#fff}
+.momento img{width:100%;height:100%;object-fit:cover}
+.momento::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(5,51,40,.88))}
+.momento figcaption{position:absolute;z-index:1;left:14px;right:14px;bottom:14px}
+.momento span{display:block;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#FFD2B8;margin-bottom:3px}
+.momento b{display:block;font-size:16px;font-weight:800;line-height:1.25}
+
+#extra .info-row:last-child{border-bottom:1px solid var(--gray-100)}
+.lista{background:#fff;border:1px solid var(--gray-100);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:4px 16px}
+.info-row{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px solid var(--gray-100);font-size:14px;font-weight:700;color:var(--gray-900)}
+.info-row:last-child{border-bottom:0}
+.info-row .chip{width:36px;height:36px;background:var(--green-100,#E6EFED);color:var(--green-700)}
+.info-row>svg:last-child{margin-left:auto;color:var(--gray-400)}
+/* Domande frequenti: solo le principali. Testi presi da gardenriver.it. */
+.lista details{border-bottom:1px solid var(--gray-100)}
+.lista details:last-child{border-bottom:0}
+.lista summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none;font-size:14px;font-weight:800;color:var(--gray-900)}
+.lista summary::-webkit-details-marker{display:none}
+.lista summary::after{content:"";width:8px;height:8px;flex:none;margin:0 4px 4px auto;border-right:2px solid var(--gray-400);border-bottom:2px solid var(--gray-400);transform:rotate(45deg);transition:transform .2s}
+.lista details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.lista details[open]>summary{color:var(--green-700)}
+.risposta{font-size:14px;line-height:1.6;color:#374151;padding:0 0 14px;overflow-wrap:anywhere}
+.risposta p,.risposta ul,.risposta ol{margin-bottom:8px}
+.risposta ul,.risposta ol{padding-left:18px}
+.risposta a{color:var(--green-700);font-weight:700;text-decoration:underline}
+.faq-altro{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin-top:8px;color:var(--green-700);font-weight:800;font-size:14px}
+
+footer{text-align:center;font-size:12px;color:#4f6f66;padding-top:24px;line-height:1.6}
+
+.bar{position:fixed;z-index:10;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));width:min(496px,calc(100% - 24px));display:flex;gap:8px;padding:7px;border-radius:999px;background:rgba(5,51,40,.95);color:#fff;box-shadow:var(--shadow-lg);transform:translate(-50%,160%);visibility:hidden;transition:transform .25s,visibility .25s}
+.bar.on{transform:translate(-50%,0);visibility:visible}
+.bar a{display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex:none;border-radius:50%;background:rgba(255,255,255,.14)}
+.bar a:last-child{width:auto;flex:1;gap:8px;border-radius:999px;background:var(--orange);color:var(--green-900);font-weight:800;font-size:16px}
+
+a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.slide{transform:none}}
+</style>
+</head>
+<body>
+
+<svg style="display:none">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.5z"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.400-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.500" cy="7.500" r="1"/></symbol>
+  <symbol id="ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.500h.01"/></symbol>
+  <symbol id="fb" viewBox="0 0 24 24"><path d="M15 3h-2a4 4 0 0 0-4 4v3H6v4h3v7h4v-7h3l1-4h-4V7.500a1 1 0 0 1 1-1h2z"/></symbol>
+</svg>
+
+<div class="page">
+<header class="hero">
+  <img class="slide on" data-foto="hero1" src="img/hero1.jpg" alt="Parco acquatico del Garden River" fetchpriority="high">
+  <img class="slide" data-data-foto="hero2" src="img/hero2.jpg" alt="Piscina e bungalow tra il verde">
+  <img class="slide" data-data-foto="hero3" src="img/hero3.jpg" alt="Il mare di Marina di Altidona dall'alto">
+  <img class="slide" data-data-foto="hero4" src="img/hero4.jpg" alt="Spettacolo serale con fuochi d'artificio">
+  <div class="lang" role="group" aria-label="Lingua">
+    <button data-l="it">IT</button><button data-l="en">EN</button><button data-l="de">DE</button><button data-l="fr">FR</button>
+  </div>
+  <div class="hero-txt">
+    <img class="logo" src="img/logo.png" alt="">
+    <h1>Garden River</h1>
+    <p data-t="claim"></p>
+  </div>
+  <svg class="wave" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18C60 0 130 4 200 16s140 14 200-4v16H0z"/></svg>
+</header>
+
+<main class="wrap">
+  <a class="sera" id="offerta" data-page="prenota" hidden>
+    <span><span class="k" data-t="offK"></span><h2 data-t="offH"></h2><p data-t="offP"></p></span>
+    <i><svg><use href="#arrow"/></svg></i>
+  </a>
+  <a class="primaria" id="preventivo" data-page="contatti"><span data-t="quote"></span><svg><use href="#arrow"/></svg></a>
+  <div class="duo">
+    <a class="sec" data-wa target="_blank" rel="noopener"><span class="chip"><svg><use href="#chat"/></svg></span>WhatsApp</a>
+    <a class="sec" data-c="mappa" href="https://maps.app.goo.gl/RVfmWozCBhzkh7ZTA" target="_blank" rel="noopener"><span class="chip"><svg><use href="#pin"/></svg></span><span data-t="where"></span></a>
+  </div>
+
+  <h2 class="sez" data-sez="momenti"><small data-t="momentsK"></small><span data-t="moments"></span></h2>
+  <div class="giornata" data-sez="momenti">
+    <figure class="momento" data-mom="d1"><img data-foto="d1" src="img/d1.jpg" alt="" loading="lazy"><figcaption><span data-t="d1a"></span><b data-t="d1b"></b></figcaption></figure>
+    <figure class="momento" data-mom="d2"><img data-foto="d2" src="img/d2.jpg" alt="" loading="lazy"><figcaption><span data-t="d2a"></span><b data-t="d2b"></b></figcaption></figure>
+    <figure class="momento" data-mom="d3"><img data-foto="d3" src="img/d3.jpg" alt="" loading="lazy"><figcaption><span data-t="d3a"></span><b data-t="d3b"></b></figcaption></figure>
+    <figure class="momento" data-mom="d4"><img data-foto="d4" src="img/d4.jpg" alt="" loading="lazy"><figcaption><span data-t="d4a"></span><b data-t="d4b"></b></figcaption></figure>
+    <figure class="momento" data-mom="d5"><img data-foto="d5" src="img/d5.jpg" alt="" loading="lazy"><figcaption><span data-t="d5a"></span><b data-t="d5b"></b></figcaption></figure>
+  </div>
+
+  <h2 class="sez" data-sez="scopri"><small data-t="discoverK"></small><span data-t="discover"></span></h2>
+  <div class="service-grid" data-sez="scopri">
+      <a class="service-card wide" data-page="alloggi" data-card="alloggi"><img data-foto="alloggi" src="img/alloggi.jpg" alt="" loading="lazy"><h3 data-t="homes"></h3><p data-t="homesSub"></p></a>
+      <a class="service-card" data-page="pet" data-card="pet"><img data-foto="pet" src="img/pet.jpg" alt="" loading="lazy"><h3 data-t="pet"></h3></a>
+      <a class="service-card" data-page="animazione" data-card="animazione"><img data-foto="animazione" src="img/animazione.jpg" alt="" loading="lazy"><h3 data-t="fun"></h3></a>
+      <a class="service-card" data-page="cucina" data-card="cucina"><img data-foto="cucina" src="img/cucina.jpg" alt="" loading="lazy"><h3 data-t="food"></h3></a>
+      <a class="service-card" data-page="spiaggia" data-card="spiaggia"><img data-foto="spiaggia" src="img/spiaggia.jpg" alt="" loading="lazy"><h3 data-t="beach"></h3></a>
+      <a class="service-card" data-page="camping" data-card="camping"><img data-foto="camping" src="img/piazzole.jpg" alt="" loading="lazy"><h3 data-t="camp"></h3></a>
+      <a class="service-card" data-page="mappa" data-card="mappa"><img data-foto="mappa" src="img/mappa.jpg" alt="" loading="lazy"><h3 data-t="map"></h3></a>
+  </div>
+
+  <h2 class="sez"><small data-t="followK"></small><span data-t="follow"></span></h2>
+  <div class="lista">
+      <div id="extra" style="display:contents"></div>
+      <a class="info-row" data-page="home"><span class="chip"><svg><use href="#globe"/></svg></span><span data-t="site"></span><svg><use href="#arrow"/></svg></a>
+      <a class="info-row" data-page="lastminute"><span class="chip"><svg><use href="#tag"/></svg></span><span data-t="offers"></span><svg><use href="#arrow"/></svg></a>
+      <a class="info-row" data-c="telefono" href="tel:+393668244322"><span class="chip"><svg><use href="#phone"/></svg></span><span data-t="call"></span><svg><use href="#arrow"/></svg></a>
+      <a class="info-row" data-c="instagram" href="https://www.instagram.com/gardenrivercentrovacanze/" target="_blank" rel="noopener"><span class="chip"><svg><use href="#ig"/></svg></span>Instagram<svg><use href="#arrow"/></svg></a>
+      <a class="info-row" data-c="facebook" href="https://www.facebook.com/GardenRiverCamping" target="_blank" rel="noopener"><span class="chip"><svg><use href="#fb"/></svg></span>Facebook<svg><use href="#arrow"/></svg></a>
+  </div>
+
+  <h2 class="sez" data-sez="faq"><small data-t="faqK"></small><span data-t="faq"></span></h2>
+  <div class="lista" id="faq" data-sez="faq"></div>
+  <a class="faq-altro" data-page="faq" data-sez="faq"><span data-t="faqAltro"></span><svg><use href="#arrow"/></svg></a>
+
+  <footer>Centro Vacanze Garden River<br>Marina di Altidona · Riviera delle Marche</footer>
+</main>
+</div>
+
+<nav class="bar" id="bar">
+  <a data-c="telefono" href="tel:+393668244322" aria-label="Telefono"><svg><use href="#phone"/></svg></a>
+  <a data-wa target="_blank" rel="noopener" aria-label="WhatsApp"><svg><use href="#chat"/></svg></a>
+  <a data-page="contatti"><span data-t="quote"></span><svg><use href="#arrow"/></svg></a>
+</nav>
+
+<script src="default.js"></script>
+<script>
+
+
+const UTM = '?utm_source=instagram&utm_medium=social&utm_campaign=link_in_bio';
+
+// Contenuti salvati dalla Hub (link/gestione.html). Se non ci sono, o non si leggono, restano quelli della pagina.
+let C = {};
+let lingua = 'it';
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const urlOk = u => /^(https?:|tel:|mailto:)/i.test(u || '');
+// Traduzione vuota = si vede l'italiano.
+const testo = (k, l) => { const o = (C.testi || {})[k]; return o ? (o[l] || o.it || T[l][k]) : T[l][k]; };
+// Risposte scritte in Hub: riga vuota = nuovo paragrafo, righe che iniziano con "- " = elenco.
+const paragrafi = t => String(t || '').split(/\n\s*\n/).map(b => {
+  const righe = b.split('\n').filter(r => r.trim());
+  if (!righe.length) return '';
+  return righe.every(r => r.startsWith('- '))
+    ? '<ul>' + righe.map(r => `<li>${esc(r.slice(2))}</li>`).join('') + '</ul>'
+    : `<p>${righe.map(esc).join('<br>')}</p>`;
+}).join('');
+
+function offertaVisibile() {
+  const o = Object.assign({ attiva: true, dal: '', al: '2027-01-06' }, C.offerta);
+  const oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  return o.attiva && (!o.dal || oggi >= o.dal) && (!o.al || oggi <= o.al);
+}
+
+function setLang(l){
+  lingua = l;
+  const sez = C.sezioni || {}, k = C.contatti || {};
+  const faq = C.faq ? C.faq.map(f => [esc(f.d[l] || f.d.it), paragrafi(f.r[l] || f.r.it)]) : FAQ[l];
+  document.getElementById('faq').innerHTML = faq.map(([d, r]) =>
+    `<details name="domanda"><summary>${d}</summary><div class="risposta">${r}</div></details>`).join('');
+  document.documentElement.lang = l;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = testo(e.dataset.t, l));
+  document.querySelectorAll('[data-page]').forEach(a => {
+    const p = PAGES[a.dataset.page][l];
+    a.href = 'https://www.gardenriver.it/' + (p ? l + '/' + p : (l === 'it' ? '' : l + '/')) + UTM;
+    a.target = '_blank'; a.rel = 'noopener';
+  });
+  const tel = (k.telefono || '+393668244322').replace(/[^\d+]/g, '');
+  const wa = (k.whatsapp || k.telefono || '+393668244322').replace(/\D/g, '');
+  document.querySelectorAll('[data-wa]').forEach(a => a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(testo('hello', l)));
+  document.querySelectorAll('[data-c="telefono"]').forEach(a => a.href = 'tel:' + tel);
+  ['mappa', 'instagram', 'facebook'].forEach(n => { if (urlOk(k[n])) document.querySelector(`[data-c="${n}"]`).href = k[n]; });
+
+  const off = document.getElementById('offerta');
+  off.hidden = !offertaVisibile();
+  if (urlOk((C.offerta || {}).url)) off.href = C.offerta.url;
+
+  document.getElementById('extra').innerHTML = (C.extra || []).filter(x => urlOk(x.url)).map(x =>
+    `<a class="info-row" href="${esc(x.url)}" target="_blank" rel="noopener"><span class="chip"><svg><use href="#arrow"/></svg></span>${esc(x.t[l] || x.t.it)}<svg><use href="#arrow"/></svg></a>`).join('');
+
+  document.querySelectorAll('[data-sez]').forEach(e => e.hidden = sez[e.dataset.sez] === false);
+  const spente = C.spente || [];
+  document.querySelectorAll('[data-mom],[data-card]').forEach(e => e.hidden = spente.includes(e.dataset.mom || e.dataset.card));
+  // Se le card piccole restano dispari, l'ultima si allarga e non lascia un buco.
+  const piccole = [...document.querySelectorAll('[data-card]:not([data-card="alloggi"])')];
+  piccole.forEach(e => e.classList.remove('wide'));
+  const viste = piccole.filter(e => !e.hidden);
+  if (viste.length % 2) viste.at(-1).classList.add('wide');
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
+}
+
+const DB = 'https://firestore.googleapis.com/v1/projects/garden-river-conti-febed/databases/(default)/documents/link_bio/';
+const leggi = async (id, campo) => {
+  const r = await fetch(DB + id + '?key=AIzaSyBAnVI0MTNKZ9rIHpATgKyCp88nq0u0vsY');
+  return r.ok ? (await r.json()).fields?.[campo]?.stringValue : null;
+};
+async function caricaContenuti() {
+  leggi('contenuti', 'json').then(j => { if (j) { C = JSON.parse(j); setLang(lingua); } }).catch(() => {});
+  const indice = JSON.parse(await leggi('foto', 'json') || '{}');
+  Object.keys(indice).forEach(async slot => {
+    const img = document.querySelector(`[data-foto="${slot}"]`);
+    const url = img && await leggi('foto_' + slot, 'data_url');
+    if (!url || !url.startsWith('data:image/')) return;
+    if (img.dataset.src) img.dataset.src = url;
+    if (img.getAttribute('src')) img.src = url;
+  });
+}
+
+const saved = new URLSearchParams(location.search).get('lang') || (navigator.language || 'it').slice(0,2);
+setLang(T[saved] ? saved : 'en');
+document.querySelectorAll('.lang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
+caricaContenuti().catch(() => {});
+
+// Le foto in apertura si alternano.
+const slides = [...document.querySelectorAll('.slide')];
+let cur = 0;
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  setTimeout(() => slides.forEach(s => s.dataset.src && (s.src = s.dataset.src)), 1500);
+  setInterval(() => {
+    const next = (cur + 1) % slides.length;
+    if (!slides[next].complete || !slides[next].naturalWidth) return;
+    slides[cur].classList.remove('on');
+    slides[cur = next].classList.add('on');
+  }, 4500);
+}
+
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const titoli = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    e.target.classList.remove('attesa');
+    titoli.unobserve(e.target);
+  }), {rootMargin: '0px 0px -8% 0px'});
+  document.querySelectorAll('.sez').forEach(h => { h.classList.add('attesa'); titoli.observe(h); });
+}
+
+// La barra in basso compare solo quando il pulsante grande del preventivo è uscito in alto: niente doppioni a schermo.
+new IntersectionObserver(([e]) => document.getElementById('bar').classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0))
+  .observe(document.getElementById('preventivo'));
+</script>
+</body>
+</html>

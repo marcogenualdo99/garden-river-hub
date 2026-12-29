@@ -13,6 +13,7 @@
     'navetta':      { on: ['navetta'] },
     'area-ospite':  { off: ['gestione'] },
     'social':       { off: ['social'] },
+    'link':         { off: ['gestione'] },
     'manutenzione': { on: ['tickets', 'gestione'] },
     'mense':        { on: ['presenze', 'report'], off: ['impostazioni'] },
     'calendario':   { on: ['calendario'] },

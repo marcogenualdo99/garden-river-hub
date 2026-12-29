@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Gestione Link in bio · Garden River</title>
+<link rel="apple-touch-icon" href="../logo-hub-app.jpg">
+<link rel="icon" type="image/png" href="../logo-hub-app.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/safe-area.js?v=1"></script>
+<script src="../assets/icons.js?v=1794700101"></script>
+<script src="default.js"></script>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { sessioneHub } from "/assets/auth-suite.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBAnVI0MTNKZ9rIHpATgKyCp88nq0u0vsY",
+    authDomain: "garden-river-conti-febed.firebaseapp.com",
+    projectId: "garden-river-conti-febed",
+    storageBucket: "garden-river-conti-febed.firebasestorage.app",
+    messagingSenderId: "113994721180",
+    appId: "1:113994721180:web:c41d309c9270134b640a59"
+  };
+  const fbApp = initializeApp(firebaseConfig);
+  const db = getFirestore(fbApp);
+  const auth = getAuth(fbApp);
+  window._fb = { db, doc, getDoc, setDoc, deleteDoc };
+  window._fbReady = false;
+  function pronto() { if (window._fbReady) return; window._fbReady = true; window.dispatchEvent(new Event('firebase-ready')); }
+  onAuthStateChanged(auth, (u) => { if (u) pronto(); });
+  sessioneHub(auth).catch(() => pronto());
+  setTimeout(pronto, 8000);
+</script>
+
+<style>
+  body { background: var(--gray-50); }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 80px; }
+  .page-sub { font-size: 13px; color: var(--gray-500); line-height: 1.5; margin: 6px 0 22px; max-width: 560px; }
+  .card h3 { margin-bottom: 4px }
+  .field { margin-bottom: 14px }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--gray-700); margin-bottom: 5px }
+  .field input, .field textarea { width: 100%; padding: 11px 13px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm);
+    font-size: 14.5px; font-family: var(--font); color: var(--gray-900); background: var(--white); outline: none }
+  .field input { height: 46px; padding-top: 0; padding-bottom: 0 }
+  .field textarea { min-height: 130px; resize: vertical; line-height: 1.5 }
+  .field input:focus, .field textarea:focus { border-color: var(--green-700) }
+  .btn { height: 44px; padding: 0 20px; border: none; border-radius: 999px; font-weight: 800; font-size: 14px; font-family: var(--font); cursor: pointer }
+  .btn.primary { background: var(--green-700); color: #fff }
+  .btn.ghost { background: var(--gray-100); color: var(--gray-700) }
+  .btn.danger { background: var(--red-bg); color: var(--red) }
+  .btn:disabled { opacity: .5 }
+  .foto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px }
+  .foto-item { border: 1px solid var(--gray-100); border-radius: var(--radius); overflow: hidden; background: var(--white) }
+  .foto-item .prev { height: 130px; background: var(--gray-100) center/cover no-repeat }
+  .foto-item .info { padding: 10px 12px 12px }
+  .foto-item .nome { font-weight: 800; font-size: 14px }
+  .foto-item .stato { font-size: 11.5px; color: var(--gray-500); margin-bottom: 8px }
+  .foto-item .btns { display: flex; gap: 6px }
+  .foto-item .btns .btn { height: 36px; padding: 0 14px; font-size: 12.5px; flex: 1 }
+    color: #fff; font-weight: 800; font-size: 32px; display: flex; align-items: center; justify-content: center }
+  .nota { font-size: 12px; color: var(--gray-500); line-height: 1.5; margin-top: 8px }
+  .login-gate { text-align: center; padding: 80px 24px; color: var(--gray-700); line-height: 1.6 }
+
+
+
+  .tabs-g { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; background: var(--gray-100); border-radius: 16px; padding: 5px; margin: 14px 0 6px; box-shadow: 0 6px 14px -8px rgba(0,0,0,.25) }
+  .tabs-g button { flex: 1; height: 42px; border: none; border-radius: 12px; background: transparent; font: 800 13.5px var(--font); color: var(--gray-500); cursor: pointer }
+  .tabs-g button.on { background: var(--green-700); color: #fff }
+  .tabpane { display: none } .tabpane.on { display: block }
+  .card.acc { padding: 0 }
+  .acc > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 16px 18px; cursor: pointer; -webkit-tap-highlight-color: transparent }
+  .acc > summary::-webkit-details-marker { display: none }
+  .acc > summary h3 { margin: 0; font-size: 16px }
+  .acc > summary small { display: block; font-size: 12.5px; font-weight: 600; color: var(--gray-500); margin-top: 2px }
+  .acc > summary::after { content: '›'; margin-left: auto; font-size: 24px; line-height: 1; color: var(--gray-500); transition: transform .2s }
+  .acc[open] > summary::after { transform: rotate(90deg) }
+  .acc[open] > summary { border-bottom: 1px solid var(--gray-100) }
+  .acc-body { padding: 14px 18px 18px }
+  .tab-intro { font-size: 13.5px; color: var(--gray-500); line-height: 1.5; margin: 12px 2px 0 }
+
+  .riga { border: 1.5px solid var(--green-200); border-radius: 14px; padding: 12px; margin-top: 10px }
+  .riga .field { margin-bottom: 8px }
+  .field textarea.corto { min-height: 90px }
+  .field select { width: 100% }
+  details.trad { margin: -6px 0 14px } details.trad summary { cursor: pointer; font: 700 12.5px var(--font); color: var(--green-700); padding: 6px 0 }
+  .interr { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 700; font-size: 14px; cursor: pointer }
+  .interr input { width: 22px; height: 22px; accent-color: var(--green-700); flex: none }
+  .due { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+  .az { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+  .salva { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 15; width: 100%; height: 50px; margin-top: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.18) }
+</style>
+<link rel="stylesheet" href="../assets/restyle.css?v=3">
+<link rel="stylesheet" href="../assets/mobile-leggero.css?v=4">
+<script src="../assets/avvisi-app.js?v=3" defer></script>
+</head>
+<body>
+
+<div id="gate" class="login-gate" style="display:none">
+  <p id="gate-testo"></p>
+  <button class="btn primary" style="margin-top:18px" onclick="location.href='../'">Vai alla Hub</button>
+</div>
+
+<div id="app" style="display:none">
+  <div class="top-bar">
+    <div class="header-inner">
+      <div class="header-left">
+        <button class="back-btn" onclick="location.href='../'" aria-label="Torna alla Hub" style="background:var(--gray-100);box-shadow:none"><span data-icon="BACK"></span></button>
+        <div>
+          <div class="header-name">Link in bio</div>
+          <div class="header-role">Gestione contenuti</div>
+        </div>
+      </div>
+      <a class="hbtn ghost" style="display:flex;align-items:center;text-decoration:none" href="./" target="_blank" rel="noopener">Anteprima</a>
+    </div>
+  </div>
+
+  <main>
+    <div class="page-eyebrow"><span data-icon="LINK"></span><span>Link in bio</span></div>
+    <div class="page-title">Gestione link in bio</div>
+    <p class="page-sub">La pagina che si apre dal link di Instagram e TikTok (gardenhub.it/link/). Le modifiche salvate sono visibili subito. Le foto si salvano appena caricate.</p>
+    <p class="nota" id="avviso" role="alert" style="display:none;color:var(--red);font-weight:700"></p>
+
+    <div class="tabs-g" id="tabs-g">
+      <button type="button" data-tab="alto" class="on" onclick="vaiTab('alto')">Apertura</button>
+      <button type="button" data-tab="card" onclick="vaiTab('card')">Foto e card</button>
+      <button type="button" data-tab="link" onclick="vaiTab('link')">Link e FAQ</button>
+    </div>
+
+    <div class="tabpane on" id="tab-alto">
+      <p class="tab-intro">La parte alta della pagina. Tocca una voce per aprirla.</p>
+      <div class="card"><h3>Offerta in evidenza</h3><div id="box-offerta"></div></div>
+      <div class="card"><h3>Frase di benvenuto</h3><div id="box-claim"></div></div>
+      <div class="card"><h3>Foto di apertura</h3><div class="subtitle">Si alternano in cima alla pagina. Meglio foto verticali o con il soggetto al centro.</div><div class="foto-grid" id="foto-hero"></div></div>
+    </div>
+
+    <div class="tabpane" id="tab-card">
+      <p class="tab-intro">Le card con foto. Togli la spunta per nascondere una card.</p>
+      <div class="card"><h3>Una giornata da noi</h3><div id="box-momenti"></div></div>
+      <div class="card"><h3>La tua vacanza</h3><div id="box-scopri"></div></div>
+    </div>
+
+    <div class="tabpane" id="tab-link">
+      <p class="tab-intro">Contatti, collegamenti e domande frequenti.</p>
+      <div class="card"><h3>Contatti e social</h3><div class="subtitle">Lascia vuoto un campo per usare quello attuale.</div><div id="box-contatti"></div></div>
+      <div class="card"><h3>Link aggiuntivi</h3><div class="subtitle">Compaiono in cima all'elenco «Siamo qui» (es. un evento, un modulo, un concorso). L'indirizzo deve iniziare con https://</div><div id="box-extra"></div><div class="az"><button class="btn ghost" onclick="extraAggiungi()">+ Aggiungi link</button></div></div>
+      <div class="card"><h3>Domande frequenti</h3><div class="subtitle">Riga vuota = nuovo paragrafo. Righe che iniziano con «- » = elenco.</div><div id="box-faq"></div><div class="az"><button class="btn ghost" onclick="faqAggiungi()">+ Aggiungi domanda</button><button class="btn ghost" onclick="faqRipristina()">Ripristina predefinite</button></div></div>
+      <div class="card"><h3>Sezioni visibili</h3><div id="box-sezioni"></div></div>
+    </div>
+
+    <button class="btn primary salva" id="btn-salva" onclick="salva()" disabled>Salva modifiche</button>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="gestione.js"></script>
+</body>
+</html>

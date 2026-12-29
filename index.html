@@ -377,7 +377,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
 #sec-settings.tab-operatori .card[data-tab="operatori"], #sec-settings.tab-permessi .card[data-tab="permessi"],
 #sec-settings.tab-stampanti .card[data-tab="stampanti"] { display:block; }
 </style>
-<script src="assets/icons.js?v=1796700000"></script>
+<script src="assets/icons.js?v=1796700001"></script>
 <script src="assets/avvisi-app.js?v=3" defer></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -572,6 +572,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
       <a class="nav-item" href="navetta/"><span data-icon="NAVETTA"></span>Navetta</a>
       <a class="nav-item" href="area-ospite/gestione.html"><span data-icon="ANIMAZIONE"></span>Area ospite</a>
       <a class="nav-item" href="social/"><span data-icon="SOCIAL"></span>Social</a>
+      <a class="nav-item" href="link/gestione.html"><span data-icon="LINK"></span>Link in bio</a>
     </div>
   </div>
   <div class="nav-group">
@@ -600,6 +601,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
   <div class="rail-item" onclick="openModule('area-ospite/gestione.html')"><span data-icon="ANIMAZIONE"></span><span>Ospite</span></div>
   <div class="rail-item" onclick="openModule('mense/')"><span data-icon="MENSE"></span><span>Mense</span></div>
   <div class="rail-item" onclick="openModule('social/')"><span data-icon="SOCIAL"></span><span>Social</span></div>
+  <div class="rail-item" onclick="openModule('link/gestione.html')"><span data-icon="LINK"></span><span>Link</span></div>
   <div class="rail-spacer"></div>
   <div class="rail-item" onclick="doLogout()"><span data-icon="LOGOUT"></span><span>Esci</span></div>
 </aside>
@@ -640,6 +642,7 @@ body:has(#sec-home.active) .top-bar .header-left > div:nth-child(2) { display: n
       <a class="nav-item" href="navetta/"><span data-icon="NAVETTA"></span>Navetta</a>
       <a class="nav-item" href="area-ospite/gestione.html"><span data-icon="ANIMAZIONE"></span>Area ospite</a>
       <a class="nav-item" href="social/"><span data-icon="SOCIAL"></span>Social</a>
+      <a class="nav-item" href="link/gestione.html"><span data-icon="LINK"></span>Link in bio</a>
     </div>
   </div>
   <div class="nav-group">
@@ -947,6 +950,7 @@ const ICON_MENSE         = ICONS.MENSE;
 const ICON_NAVETTA       = ICONS.NAVETTA;
 const ICON_AREA_OSPITE   = ICONS.ANIMAZIONE;
 const ICON_SOCIAL        = ICONS.SOCIAL;
+const ICON_LINK          = ICONS.LINK;
 
 hydrateIcons(); // sidebar / rail / drawer già nel DOM: inietta le icone subito
 // indice progressivo per l'ingresso a cascata delle voci del menu
@@ -1015,6 +1019,18 @@ const MODULES = [
     url: 'area-ospite/gestione.html',
     icon: ICON_AREA_OSPITE,
     tile: 'orange',
+    sezioni: [
+      { id: 'gestione', nome: 'Foto e contenuti', defaultOff: true },
+    ],
+  },
+  {
+    id: 'link',
+    nome: 'Link in bio',
+    titolo: 'Link in bio',
+    url: 'link/gestione.html',
+    icon: ICON_LINK,
+    tile: 'green',
+    soloAbilitati: true, // la vede solo chi viene abilitato a mano (e gli admin)
     sezioni: [
       { id: 'gestione', nome: 'Foto e contenuti', defaultOff: true },
     ],
@@ -3528,6 +3544,6 @@ start();
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(riallinea, 100); });
 })();
 </script>
-<script src="assets/menu-permessi.js?v=1"></script>
+<script src="assets/menu-permessi.js?v=2"></script>
 </body>
 </html>
