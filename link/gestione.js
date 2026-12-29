@@ -4,6 +4,7 @@ const MODULE_ID = 'link';
 const SEZIONE = 'gestione';
 const LINGUE = ['it', 'en', 'de', 'fr'];
 const NOMI = { it: 'Italiano', en: 'Inglese', de: 'Tedesco', fr: 'Francese' };
+const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_CHARS = 800000;   // un documento Firestore arriva a 1 MB
 
 const MOMENTI = ['d1', 'd2', 'd3', 'd4', 'd5'];
@@ -251,7 +252,9 @@ async function carica() {
     INDICE = f.exists() ? JSON.parse(f.data().json || '{}') : {};
     await Promise.all(Object.keys(INDICE).map(async slot => {
       const s = await getDoc(doc(db, 'link_bio', 'foto_' + slot));
-      if (s.exists()) FOTO[slot] = s.data().data_url;
+      const url = s.exists() ? s.data().data_url : '';
+      // Finisce nell'HTML della pagina: si accetta solo un'immagine in base64, mai altro testo.
+      if (FOTO_OK.test(url)) FOTO[slot] = url;
     }));
     disegna();
     abilitaSalva(true);

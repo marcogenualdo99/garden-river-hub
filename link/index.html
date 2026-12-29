@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Garden River · Centro Vacanze a Marina di Altidona</title>
 <meta name="description" content="Piscine, spiaggia, animazione e natura nelle Marche. Preventivo, offerte e contatti del Garden River.">
@@ -11,8 +12,7 @@
 <meta property="og:image" content="https://gardenhub.it/link/img/hero1.jpg">
 <meta property="og:url" content="https://gardenhub.it/link/">
 <link rel="icon" href="img/logo.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Valori copiati da assets/theme.css, così la pagina è autosufficiente. */
 :root{--green-900:#053328;--green-700:#095C48;--green-200:#CEDEDA;--gray-900:#111827;--gray-500:#6B7280;--gray-400:#9CA3AF;--gray-100:#F3F4F6;--gray-50:#F9FAFB;--orange:#F2702A;--orange-lt:#F5945F;--radius-sm:12px;--radius-lg:22px;--radius-xl:32px;--shadow-sm:0 2px 10px rgba(0,0,0,.07);--shadow:0 4px 20px rgba(0,0,0,.10);--shadow-lg:0 8px 36px rgba(0,0,0,.14);--font:'Figtree',-apple-system,sans-serif;--font-display:'Dela Gothic One',sans-serif;--grad-forest:linear-gradient(135deg,#053328 0%,#095C48 45%,#5F9588 100%);--grad-sun:linear-gradient(135deg,#F2702A 0%,#F5945F 100%)}
@@ -295,7 +295,7 @@ async function caricaContenuti() {
 }
 
 const saved = new URLSearchParams(location.search).get('lang') || (navigator.language || 'it').slice(0,2);
-setLang(T[saved] ? saved : 'en');
+setLang(Object.hasOwn(T, saved) ? saved : 'en');
 document.querySelectorAll('.lang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
 caricaContenuti().catch(() => {});
 
