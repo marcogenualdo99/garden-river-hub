@@ -215,13 +215,13 @@ function daSalvare() {
   if (!uguali(faq, faqDef())) c.faq = faq;
   return c;
 }
+const abilitaSalva = si => document.querySelectorAll('.b-salva').forEach(b => b.disabled = !si);
 async function salva() {
   const url = [...ED.extra.map(x => x.url), ED.offerta.url, ...Object.values(ED.link), ED.contatti.mappa, ED.contatti.instagram, ED.contatti.facebook];
   if (url.some(u => u && u.trim() && !/^(https?:|tel:|mailto:)/i.test(u.trim()))) return toast('Un indirizzo non inizia con https://');
   if (ED.extra.some(x => !x.url.trim() || !x.t.it.trim())) return toast('Completa o elimina i link aggiuntivi vuoti');
   if (ED.faq.some(f => !f.d.it.trim() || !f.r.it.trim())) return toast('Completa o elimina le domande vuote');
-  const btn = $('#btn-salva');
-  btn.disabled = true;
+  abilitaSalva(false);
   try {
     const { db, doc, getDoc, setDoc } = window._fb;
     const rif = doc(db, 'link_bio', 'contenuti');
@@ -235,7 +235,7 @@ async function salva() {
       toast('Contenuti salvati');
     }
   } catch (e) { console.error(e); toast('Errore salvataggio'); }
-  btn.disabled = false;
+  abilitaSalva(true);
 }
 window.addEventListener('beforeunload', e => { if (modificato) e.preventDefault(); });
 
@@ -254,7 +254,7 @@ async function carica() {
       if (s.exists()) FOTO[slot] = s.data().data_url;
     }));
     disegna();
-    $('#btn-salva').disabled = false;
+    abilitaSalva(true);
   } catch (e) {
     // Senza aver letto quello che c'è non si salva, per non sovrascriverlo.
     console.error('Lettura:', e);
