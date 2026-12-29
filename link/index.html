@@ -30,7 +30,7 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
 .wrap{padding:0 16px 104px}
 
 .hero{position:relative;height:clamp(330px,46svh,420px);overflow:hidden;color:#fff;background:var(--green-900)}
-.slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.08);transition:opacity 1.2s,transform 6s linear}
+.slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.18);transition:opacity .9s,transform 4.5s linear}
 .slide.on{opacity:1;transform:scale(1)}
 .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(5,51,40,.45) 0,transparent 30%,transparent 40%,rgba(5,51,40,.92))}
 .lang{position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top));right:12px;display:flex;gap:2px;background:rgba(5,51,40,.6);border-radius:999px;padding:2px}
@@ -63,11 +63,11 @@ svg.wave{position:absolute;z-index:1;bottom:-1px;left:0;width:100%;height:28px;s
 .sez{margin:36px 4px 14px}
 .sez small{display:flex;align-items:center;gap:8px;font:800 12px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--arancio-testo);margin-bottom:6px}
 .sez small::before{content:"";width:22px;height:3px;border-radius:3px;background:var(--orange)}
-.sez span{display:block;font:400 28px/1.12 var(--font-display);color:var(--green-700)}
+.sez>span{display:block;font:400 28px/1.12 var(--font-display);color:var(--green-700)}
 /* I titoli entrano da destra verso sinistra quando arrivano sullo schermo. */
-.sez.attesa small,.sez.attesa span{opacity:0;transform:translateX(70px)}
-.sez small,.sez span{transition:transform .65s cubic-bezier(.2,.7,.2,1),opacity .5s}
-.sez span{transition-delay:.1s}
+.sez.attesa small,.sez.attesa>span{opacity:0;transform:translateX(130px)}
+.sez small,.sez>span{transition:transform .7s cubic-bezier(.2,1.35,.4,1),opacity .5s}
+.sez>span{transition-delay:.1s}
 .service-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .service-card{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;min-height:164px;padding:14px;border-radius:var(--radius-lg);background:var(--green-700);color:#fff;box-shadow:var(--shadow-sm);transition:transform .1s}
 .service-card{min-height:190px}
@@ -117,6 +117,37 @@ footer a{display:inline-block;padding:10px 8px;color:var(--green-700);font-weigh
 .bar a{display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex:none;border-radius:50%;background:rgba(255,255,255,.14)}
 .bar a:last-child{width:auto;flex:1;gap:8px;border-radius:999px;background:var(--orange);color:var(--green-900);font-weight:800;font-size:16px}
 
+/* Movimento. Con "riduci movimento" attivo sul telefono si spegne tutto (regola qui sotto). */
+.hero-txt>*{animation:sali .8s cubic-bezier(.2,1.5,.4,1) backwards}
+.hero-txt>h1{animation-delay:.12s}
+.hero-txt>p{animation-delay:.24s}
+@keyframes sali{from{opacity:0;translate:0 44px}}
+/* Preventivo: un riflesso di luce passa ogni pochi secondi. */
+.primaria{position:relative;overflow:hidden;animation:battito 2.4s ease-in-out 1.6s infinite}
+@keyframes battito{0%,55%,100%{scale:1}65%{scale:1.045}75%{scale:1}85%{scale:1.03}}
+.primaria::after{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);translate:-120% 0;animation:riflesso 2.4s ease-in-out 1s infinite;pointer-events:none}
+@keyframes riflesso{0%{translate:-120% 0}45%,100%{translate:380% 0}}
+/* Offerta: il sole respira e la freccia invita a toccare. */
+.sera::before{animation:respira 4s ease-in-out infinite alternate}
+@keyframes respira{to{scale:1.2}}
+.sera>i{animation:spingi 3s ease-in-out infinite}
+@keyframes spingi{0%,60%,100%{translate:0 0}72%{translate:6px 0}84%{translate:0 0}92%{translate:3px 0}}
+/* Titoli che scorrono: solo la scritta, senza fascia, sfumata ai due bordi. */
+.sez.nastro>span{margin:0 -20px;white-space:nowrap;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.giro{display:inline-flex;animation:giro 12s linear infinite}
+.giro i{font-style:normal;padding-left:18px}
+.giro b{font-weight:400;color:var(--orange);padding-left:18px}
+@keyframes giro{to{translate:-50% 0}}
+/* «La tua …»: l'ultima parola cambia da sola. */
+.sez em{display:block;font-style:normal}
+.sez em.riga{height:1.2em;overflow:hidden;color:var(--orange)}
+.sez em.rullo{animation:rullo 8s cubic-bezier(.7,0,.2,1) infinite}
+.sez em.rullo em{height:1.2em;line-height:1.2em}
+@keyframes rullo{0%,18%{translate:0 0}25%,43%{translate:0 -1.2em}50%,68%{translate:0 -2.4em}75%,93%{translate:0 -3.6em}100%{translate:0 -4.8em}}
+.solo-voce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Card in attesa di entrare: compaiono quando arrivano sullo schermo. */
+.entra{opacity:0}
+
 a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.slide{transform:none}}
 </style>
@@ -162,7 +193,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-off
     <a class="sec" data-c="mappa" href="https://maps.app.goo.gl/RVfmWozCBhzkh7ZTA" target="_blank" rel="noopener"><span class="chip"><svg><use href="#pin"/></svg></span><span data-t="where"></span></a>
   </div>
 
-  <h2 class="sez" data-sez="momenti"><small data-t="momentsK"></small><span data-t="moments"></span></h2>
+  <h2 class="sez nastro" data-sez="momenti"><small data-t="momentsK"></small><span data-t="moments"></span></h2>
   <div class="giornata" data-sez="momenti">
     <figure class="momento" data-mom="d1"><img data-foto="d1" src="img/d1.jpg" alt="" loading="lazy"><figcaption><span data-t="d1a"></span><b data-t="d1b"></b></figcaption></figure>
     <figure class="momento" data-mom="d2"><img data-foto="d2" src="img/d2.jpg" alt="" loading="lazy"><figcaption><span data-t="d2a"></span><b data-t="d2b"></b></figcaption></figure>
@@ -182,7 +213,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-off
       <a class="service-card" data-page="mappa" data-card="mappa"><img data-foto="mappa" src="img/mappa.jpg" alt="" loading="lazy"><h3 data-t="map"></h3></a>
   </div>
 
-  <h2 class="sez"><small data-t="followK"></small><span data-t="follow"></span></h2>
+  <h2 class="sez nastro"><small data-t="followK"></small><span data-t="follow"></span></h2>
   <div class="lista">
       <div id="extra" style="display:contents"></div>
       <a class="info-row" data-page="home"><span class="chip"><svg><use href="#globe"/></svg></span><span data-t="site"></span><svg><use href="#arrow"/></svg></a>
@@ -192,7 +223,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-off
       <a class="info-row" data-c="facebook" href="https://www.facebook.com/GardenRiverCamping" target="_blank" rel="noopener"><span class="chip"><svg><use href="#fb"/></svg></span>Facebook<svg><use href="#arrow"/></svg></a>
   </div>
 
-  <h2 class="sez" data-sez="faq"><small data-t="faqK"></small><span data-t="faq"></span></h2>
+  <h2 class="sez nastro" data-sez="faq"><small data-t="faqK"></small><span data-t="faq"></span></h2>
   <div class="lista" id="faq" data-sez="faq"></div>
   <a class="faq-altro" data-page="faq" data-sez="faq"><span data-t="faqAltro"></span><svg><use href="#arrow"/></svg></a>
 
@@ -248,6 +279,27 @@ function offertaVisibile() {
   return o.attiva && (!o.dal || oggi >= o.dal) && (!o.al || oggi <= o.al);
 }
 
+// Parole che ruotano in «La tua …». Se il titolo è stato cambiato in Hub, resta quello scritto lì.
+const PAROLE = {
+  it: ['La tua', ['vacanza', 'estate', 'avventura', 'pausa']],
+  en: ['Your', ['holiday', 'summer', 'adventure', 'break']],
+  de: ['Ihr', ['Urlaub', 'Sommer', 'Abenteuer', 'Strandtag']],
+  fr: ['Votre', ['séjour', 'été', 'aventure', 'pause']]
+};
+function titoliVivi(l) {
+  const e = document.querySelector('[data-t="discover"]');
+  if (testo('discover', l) === T[l].discover) {
+    const [inizio, parole] = PAROLE[l];
+    e.innerHTML = `${inizio}<em class="solo-voce">${parole[0]}</em><em class="riga" aria-hidden="true"><em class="rullo">${[...parole, parole[0]].map(p => `<em>${p}</em>`).join('')}</em></em>`;
+  }
+  document.querySelectorAll('.sez.nastro>span[data-t]').forEach(e => {
+    const t = esc(e.textContent);
+    e.innerHTML = `<em class="solo-voce">${t}</em><span class="giro" aria-hidden="true">${`<i>${t}<b>•</b></i>`.repeat(8)}</span>`;
+    // Stessa velocità per titoli corti e lunghi.
+    e.lastElementChild.style.animationDuration = (t.length + 3) * 1.6 + 's';
+  });
+}
+
 function setLang(l){
   lingua = l;
   const sez = C.sezioni || {}, k = C.contatti || {};
@@ -256,6 +308,7 @@ function setLang(l){
     `<details name="domanda"><summary>${d}</summary><div class="risposta">${r}</div></details>`).join('');
   document.documentElement.lang = l;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = testo(e.dataset.t, l));
+  titoliVivi(l);
   document.querySelectorAll('[data-page]').forEach(a => {
     const p = PAGES[a.dataset.page][l];
     a.href = 'https://www.gardenriver.it/' + (p ? l + '/' + p : (l === 'it' ? '' : l + '/')) + UTM;
@@ -322,7 +375,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     if (!slides[next].complete || !slides[next].naturalWidth) return;
     slides[cur].classList.remove('on');
     slides[cur = next].classList.add('on');
-  }, 4500);
+  }, 3200);
 }
 
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -332,6 +385,15 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     titoli.unobserve(e.target);
   }), {rootMargin: '0px 0px -8% 0px'});
   document.querySelectorAll('.sez').forEach(h => { h.classList.add('attesa'); titoli.observe(h); });
+
+  // Card e riquadri salgono uno dopo l'altro quando arrivano sullo schermo.
+  const card = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, i) => {
+    e.target.classList.remove('entra');
+    e.target.animate([{ opacity: 0, translate: '0 70px', scale: .84 }, { opacity: 1, translate: '0 0', scale: 1 }],
+      { duration: 750, delay: i * 120, easing: 'cubic-bezier(.2,1.45,.4,1)', fill: 'backwards' });
+    card.unobserve(e.target);
+  }), {rootMargin: '0px 0px -6% 0px'});
+  document.querySelectorAll('.sera,.primaria,.duo>a,.momento,.service-card,.lista').forEach(e => { e.classList.add('entra'); card.observe(e); });
 }
 
 // La barra in basso compare solo quando il pulsante grande del preventivo è uscito in alto: niente doppioni a schermo.
