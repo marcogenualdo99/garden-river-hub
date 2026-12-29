@@ -50,6 +50,8 @@ function prepara(c) {
     extra: (c.extra || []).map(x => ({ url: x.url, t: Object.assign(vuoto(), x.t) })),
     faq: c.faq ? c.faq.map(f => ({ d: Object.assign(vuoto(), f.d), r: Object.assign(vuoto(), f.r) })) : faqDef(),
     spente: c.spente || [],
+    tolte: c.tolte || [],
+    link: Object.assign(Object.fromEntries(CARD.map(([id]) => [id, ''])), c.link),
     sezioni: Object.assign({}, c.sezioni)
   };
 }
@@ -74,13 +76,20 @@ function campo(p, etichetta, { area, tipo = 'text', ph = '' } = {}) {
 }
 // Testo nelle quattro lingue: l'italiano in vista, le altre a tendina.
 function multi(p, etichetta, opz) {
-  return campo(p + '.it', etichetta, opz) +
-    `<details class="trad"><summary>Traduzioni (se vuote si vede l'italiano)</summary>${LINGUE.slice(1).map(l => campo(p + '.' + l, NOMI[l], opz)).join('')}</details>`;
+  return '<div>' + campo(p + '.it', etichetta, opz) +
+    `<details class="trad"><summary>Traduzioni (se vuote si vede l'italiano)</summary>${LINGUE.slice(1).map(l => campo(p + '.' + l, NOMI[l], opz)).join('')}</details></div>`;
 }
 const spunta = (attiva, etichetta, onchange) => `<label class="interr"><input type="checkbox" ${attiva ? 'checked' : ''} onchange="${onchange}">${etichetta}</label>`;
 
 function accendi(id, si) { ED.spente = ED.spente.filter(x => x !== id); if (!si) ED.spente.push(id); modificato = true; }
 function sezione(id, si) { ED.sezioni[id] = si; modificato = true; }
+
+function elimina(id) { if (!confirm('Eliminare questa card dalla pagina? Potrai ripristinarla.')) return; ED.tolte.push(id); modificato = true; disegna(); }
+function recupera(id) { ED.tolte = ED.tolte.filter(x => x !== id); modificato = true; disegna(); }
+function eliminate(ids, nome) {
+  const tolte = ids.filter(id => ED.tolte.includes(id));
+  return tolte.length ? `<div class="riga tutta"><div class="nota" style="margin:0 0 6px">Card eliminate</div><div class="az" style="margin:0">${tolte.map(id => `<button class="btn ghost" onclick="recupera('${id}')">Ripristina «${esc(nome(id))}»</button>`).join('')}</div></div>` : '';
+}
 
 function fotoHtml(slot, file, nome) {
   return `<div class="foto-item"><div class="prev" style="background-image:url('${FOTO[slot] || 'img/' + file + '.jpg'}')"></div>
@@ -88,10 +97,13 @@ function fotoHtml(slot, file, nome) {
     <div class="btns"><button class="btn ghost" onclick="scegliFile('${slot}')">Cambia</button>${FOTO[slot] ? `<button class="btn danger" onclick="ripristinaFoto('${slot}')">Ripristina</button>` : ''}</div></div></div>`;
 }
 
-function rigaCard(id, file, nome, chiavi) {
+function rigaCard(id, file, nome, chiavi, conLink) {
+  if (ED.tolte.includes(id)) return '';
   return `<div class="riga">${spunta(!ED.spente.includes(id), 'Visibile', `accendi('${id}', this.checked)`)}
     <div class="foto-grid" style="margin-bottom:10px">${fotoHtml(id, file, nome)}</div>
-    ${chiavi.map(([k, et]) => multi('testi.' + k, et || 'Titolo')).join('')}</div>`;
+    ${chiavi.map(([k, et]) => multi('testi.' + k, et || 'Titolo')).join('')}
+    ${conLink ? campo('link.' + id, 'Dove porta (vuoto = pagina del sito)', { tipo: 'url', ph: 'https://www.gardenriver.it/it/' + PAGES[id].it }) : ''}
+    <div class="az"><button class="btn danger" onclick="elimina('${id}')">Elimina card</button></div></div>`;
 }
 
 function disegna() {
@@ -104,9 +116,11 @@ function disegna() {
     campo('offerta.url', 'Dove porta (vuoto = pagina Prenota Prima del sito)', { tipo: 'url', ph: 'https://…' });
   $('#box-claim').innerHTML = multi('testi.claim', 'Testo sotto «Garden River»', { area: true });
   $('#foto-hero').innerHTML = [1, 2, 3, 4].map(i => fotoHtml('hero' + i, 'hero' + i, 'Foto ' + i)).join('');
-  $('#box-momenti').innerHTML = MOMENTI.map(m => rigaCard(m, m, ED.testi[m + 'b'].it, [[m + 'a', 'Momento'], [m + 'b', 'Titolo']])).join('');
+  $('#box-momenti').innerHTML = MOMENTI.map(m => rigaCard(m, m, ED.testi[m + 'b'].it, [[m + 'a', 'Momento'], [m + 'b', 'Titolo']])).join('') +
+    eliminate(MOMENTI, m => ED.testi[m + 'b'].it);
   $('#box-scopri').innerHTML = CARD.map(([id, k, file]) =>
-    rigaCard(id, file, ED.testi[k].it, id === 'alloggi' ? [[k, 'Titolo'], ['homesSub', 'Sottotitolo']] : [[k, 'Titolo']])).join('');
+    rigaCard(id, file, ED.testi[k].it, id === 'alloggi' ? [[k, 'Titolo'], ['homesSub', 'Sottotitolo']] : [[k, 'Titolo']], true)).join('') +
+    eliminate(CARD.map(c => c[0]), id => ED.testi[CARD.find(c => c[0] === id)[1]].it);
   $('#box-contatti').innerHTML = CONTATTI.map(([k, et, ph]) => {
     if (ED.contatti[k] === undefined) ED.contatti[k] = '';
     return campo('contatti.' + k, et, { ph });
@@ -193,6 +207,8 @@ function daSalvare() {
     contatti: Object.fromEntries(Object.entries(ED.contatti).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
     extra: ED.extra.filter(x => x.url.trim() && x.t.it.trim()).map(x => ({ url: x.url.trim(), t: x.t })),
     spente: ED.spente,
+    tolte: ED.tolte,
+    link: Object.fromEntries(Object.entries(ED.link).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
     sezioni: ED.sezioni
   };
   const faq = ED.faq.filter(f => f.d.it.trim() && f.r.it.trim());
@@ -200,7 +216,7 @@ function daSalvare() {
   return c;
 }
 async function salva() {
-  const url = [...ED.extra.map(x => x.url), ED.offerta.url, ED.contatti.mappa, ED.contatti.instagram, ED.contatti.facebook];
+  const url = [...ED.extra.map(x => x.url), ED.offerta.url, ...Object.values(ED.link), ED.contatti.mappa, ED.contatti.instagram, ED.contatti.facebook];
   if (url.some(u => u && u.trim() && !/^(https?:|tel:|mailto:)/i.test(u.trim()))) return toast('Un indirizzo non inizia con https://');
   if (ED.extra.some(x => !x.url.trim() || !x.t.it.trim())) return toast('Completa o elimina i link aggiuntivi vuoti');
   if (ED.faq.some(f => !f.d.it.trim() || !f.r.it.trim())) return toast('Completa o elimina le domande vuote');
