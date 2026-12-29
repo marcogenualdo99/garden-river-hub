@@ -211,7 +211,20 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-off
 <script>
 
 
-const UTM = '?utm_source=instagram&utm_medium=social&utm_campaign=link_in_bio';
+// Da dove arriva il visitatore: il link su TikTok finisce con ?s=tiktok, quello su Instagram resta senza nulla.
+const FONTI = ['instagram', 'tiktok', 'facebook'];
+const s = new URLSearchParams(location.search).get('s');
+const FONTE = FONTI.includes(s) ? s : 'instagram';
+const UTM = `?utm_source=${FONTE}&utm_medium=social&utm_campaign=link_in_bio`;
+// Anche gli indirizzi del nostro sito scritti in Hub devono dire da dove si arriva.
+function conUtm(u) {
+  try {
+    const url = new URL(u);
+    if (!/(^|\.)gardenriver\.it$/.test(url.hostname)) return u;
+    new URLSearchParams(UTM).forEach((v, k) => url.searchParams.set(k, v));
+    return url.href;
+  } catch (e) { return u; }
+}
 
 // Contenuti salvati dalla Hub (link/gestione.html). Se non ci sono, o non si leggono, restano quelli della pagina.
 let C = {};
@@ -256,10 +269,10 @@ function setLang(l){
 
   const off = document.getElementById('offerta');
   off.hidden = !offertaVisibile();
-  if (urlOk((C.offerta || {}).url)) off.href = C.offerta.url;
+  if (urlOk((C.offerta || {}).url)) off.href = conUtm(C.offerta.url);
 
   document.getElementById('extra').innerHTML = (C.extra || []).filter(x => urlOk(x.url)).map(x =>
-    `<a class="info-row" href="${esc(x.url)}" target="_blank" rel="noopener"><span class="chip"><svg><use href="#arrow"/></svg></span>${esc(x.t[l] || x.t.it)}<svg><use href="#arrow"/></svg></a>`).join('');
+    `<a class="info-row" href="${esc(conUtm(x.url))}" target="_blank" rel="noopener"><span class="chip"><svg><use href="#arrow"/></svg></span>${esc(x.t[l] || x.t.it)}<svg><use href="#arrow"/></svg></a>`).join('');
 
   const nascoste = [...(C.spente || []), ...(C.tolte || [])];
   document.querySelectorAll('[data-mom],[data-card]').forEach(e => e.hidden = nascoste.includes(e.dataset.mom || e.dataset.card));
@@ -267,7 +280,7 @@ function setLang(l){
   const senzaCard = { momenti: !document.querySelector('[data-mom]:not([hidden])'), scopri: !document.querySelector('[data-card]:not([hidden])') };
   document.querySelectorAll('[data-sez]').forEach(e => e.hidden = sez[e.dataset.sez] === false || !!senzaCard[e.dataset.sez]);
   // Indirizzo scelto in Hub per le card: senza, resta la pagina del sito nella lingua scelta.
-  document.querySelectorAll('[data-card]').forEach(a => { const u = (C.link || {})[a.dataset.card]; if (urlOk(u)) a.href = u; });
+  document.querySelectorAll('[data-card]').forEach(a => { const u = (C.link || {})[a.dataset.card]; if (urlOk(u)) a.href = conUtm(u); });
   document.querySelectorAll('[data-privacy]').forEach(a => a.href = 'privacy.html?lang=' + l);
   // Se le card piccole restano dispari, l'ultima si allarga e non lascia un buco.
   const piccole = [...document.querySelectorAll('[data-card]:not([data-card="alloggi"])')];
